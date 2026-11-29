@@ -1,0 +1,459 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                 String   @id @default(cuid())
+  email              String   @unique
+  phone              String   @unique
+  passwordHash       String
+  role               UserRole @default(CLIENT)
+  firstName          String
+  lastName           String
+  isActive           Boolean  @default(true)
+  mustChangePassword Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  bookings             Booking[]
+  notifications        Notification[]
+  changeLogsCreated    BookingChangeLog[]
+  sentNotifications    SubAdminNotification[] @relation("SentNotifications")
+  receivedNotifications SubAdminNotification[] @relation("ReceivedNotifications")
+  chatMessages         ChatMessage[]
+  chatThreads          ChatThread[] @relation("ClientChatThreads")
+  cancellationAgreements CancellationAgreement[]
+  ratingsGiven         Rating[] @relation("ClientRatings")
+  ratingsReplied       Rating[] @relation("AdminReplies")
+
+  @@index([email])
+  @@index([phone])
+  @@index([role])
+}
+
+enum UserRole {
+  MASTER_ADMIN
+  SUB_ADMIN
+  CLIENT
+}
+
+model EventPackage {
+  id             String    @id @default(cuid())
+  name           String
+  eventType      EventType
+  basePrice      Float?
+  baseGuestCount Int       @default(100)
+  inclusions     String
+  photoUrl       String?
+  isActive       Boolean   @default(true)
+  isPlaceholder  Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  bookings Booking[]
+
+  @@index([isActive])
+}
+
+enum EventType {
+  CIVIL
+  CHURCH
+  OTHER
+}
+
+model AddOn {
+  id            String  @id @default(cuid())
+  name          String
+  description   String?
+  price         Float?
+  unit          String
+  isPlaceholder Boolean @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  bookingAddOns BookingAddOn[]
+
+  @@index([name])
+}
+
+model Booking {
+  id                 String       @id @default(cuid())
+  clientId           String
+  packageId          String?
+  type               BookingType  @default(PACKAGE)
+  eventType          String
+  eventDate          String
+  venue              String
+  expectedGuestCount Int
+  preferredTheme     String?
+  budget             Float?
+  budgetRange        String?
+  notes              String?
+  decorWishes        String?
+  referencePhotos    String       @default("[]")
+  status             BookingStatus @default(PENDING)
+  statusTimeline     String       @default("{}")
+  totalPrice         Float?
+  downPaymentAmount  Float?
+  amountPaid         Float        @default(0)
+  remainingBalance   Float?
+  rejectionReason    String?
+  cancellationAgreed Boolean      @default(false)
+  cancellationFee    Float?
+  cancellationWaived Boolean      @default(false)
+  cancellationReason String?
+  detailsConfirmedBy String?
+  detailsConfirmedAt DateTime?
+  detailsSnapshot    String?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  client   User   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  package  EventPackage? @relation(fields: [packageId], references: [id])
+  addOns   BookingAddOn[]
+  payments Payment[]
+  receipts Receipt[]
+  changeLogs BookingChangeLog[]
+  preparationTasks PreparationTask[]
+  expenses BookingExpense[]
+  chatThread ChatThread?
+  ratings  Rating[]
+  cancellationAgreement CancellationAgreement?
+  subAdminNotifications SubAdminNotification[]
+
+  @@index([clientId])
+  @@index([packageId])
+  @@index([eventDate])
+  @@index([status])
+  @@index([type])
+}
+
+enum BookingType {
+  PACKAGE
+  CUSTOM
+}
+
+enum BookingStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  COMPLETED
+  CANCELLED
+  CANCELLED_WITH_FEE
+  DATE_UNAVAILABLE
+}
+
+model BookingAddOn {
+  id       String @id @default(cuid())
+  bookingId String
+  addOnId  String
+  quantity Int    @default(1)
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  addOn   AddOn   @relation(fields: [addOnId], references: [id])
+
+  @@unique([bookingId, addOnId])
+  @@index([bookingId])
+  @@index([addOnId])
+}
+
+model Payment {
+  id              String        @id @default(cuid())
+  bookingId       String
+  amount          Float
+  method          PaymentMethod
+  referenceNumber String
+  proofImageUrl   String?
+  kind            PaymentKind   @default(BOOKING)
+  status          PaymentStatus @default(PENDING_CONFIRMATION)
+  rejectionReason String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  receipt Receipt?
+
+  @@index([bookingId])
+  @@index([status])
+}
+
+enum PaymentMethod {
+  GCASH
+  BANK_TRANSFER
+  CASH_ON_VISIT
+}
+
+enum PaymentKind {
+  BOOKING
+  CANCELLATION_FEE
+}
+
+enum PaymentStatus {
+  PENDING_CONFIRMATION
+  CONFIRMED
+  REJECTED
+}
+
+model BookingChangeLog {
+  id                String   @id @default(cuid())
+  bookingId         String
+  userId            String
+  fieldName         String
+  oldValue          String?
+  newValue          String?
+  changeDescription String
+  createdAt         DateTime @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@index([bookingId])
+  @@index([userId])
+}
+
+model Notification {
+  id            String           @id @default(cuid())
+  userId        String
+  type          NotificationType @default(SYSTEM)
+  title         String           @default("")
+  message       String
+  referenceId   String?
+  referenceType String?
+  isRead        Boolean          @default(false)
+  createdAt     DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([isRead])
+  @@index([type])
+}
+
+enum NotificationType {
+  BOOKING_REQUEST
+  BOOKING_APPROVED
+  BOOKING_REJECTED
+  BOOKING_CANCELLED
+  PAYMENT_RECEIVED
+  PAYMENT_CONFIRMED
+  PAYMENT_REJECTED
+  CHAT_MESSAGE
+  CHAT_DETAILS_CONFIRMED
+  CUSTOM_EVENT_QUOTE
+  RATING_RECEIVED
+  RATING_REPLY
+  SYSTEM
+  SUB_ADMIN_ALERT
+  DATE_UNAVAILABLE
+}
+
+model SubAdminNotification {
+  id         String             @id @default(cuid())
+  senderId   String
+  receiverId String
+  type       SubAdminMessageType @default(UPDATE)
+  title      String
+  message    String
+  eventId    String?
+  isRead     Boolean            @default(false)
+  emailSent  Boolean            @default(false)
+  openedAt   DateTime?
+  createdAt  DateTime           @default(now())
+
+  sender   User     @relation("SentNotifications", fields: [senderId], references: [id])
+  receiver User     @relation("ReceivedNotifications", fields: [receiverId], references: [id])
+  event    Booking? @relation(fields: [eventId], references: [id], onDelete: SetNull)
+
+  @@index([receiverId])
+  @@index([isRead])
+  @@index([senderId])
+}
+
+enum SubAdminMessageType {
+  UPCOMING_EVENT
+  REMINDER
+  UPDATE
+}
+
+model ChatThread {
+  id        String          @id @default(cuid())
+  bookingId String? @unique
+  clientId  String
+  status    ChatThreadStatus @default(OPEN)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  booking  Booking?      @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  client   User          @relation("ClientChatThreads", fields: [clientId], references: [id], onDelete: Cascade)
+  messages ChatMessage[]
+
+  @@index([bookingId])
+  @@index([clientId])
+  @@index([status])
+}
+
+enum ChatThreadStatus {
+  OPEN
+  DETAILS_CONFIRMED
+  CLOSED
+}
+
+model ChatMessage {
+  id          String          @id @default(cuid())
+  threadId    String
+  senderId    String
+  content     String          @default("")
+  imageUrl    String?
+  messageType ChatMessageType @default(TEXT)
+  replyToId   String?
+  readAt      DateTime?
+  createdAt   DateTime        @default(now())
+
+  thread  ChatThread    @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  sender  User          @relation(fields: [senderId], references: [id])
+  replyTo ChatMessage?  @relation("MessageReplies", fields: [replyToId], references: [id])
+  replies ChatMessage[] @relation("MessageReplies")
+
+  @@index([threadId])
+  @@index([senderId])
+  @@index([createdAt])
+}
+
+enum ChatMessageType {
+  TEXT
+  SYSTEM
+  DETAILS_CONFIRMED
+}
+
+model Receipt {
+  id            String   @id @default(cuid())
+  paymentId     String?  @unique
+  bookingId     String
+  receiptNumber String   @unique
+  amount        Float
+  remainingBalance Float
+  issuedAt      DateTime @default(now())
+  issuedBy      String
+
+  payment Payment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+  @@index([receiptNumber])
+}
+
+model Rating {
+  id         String    @id @default(cuid())
+  bookingId  String    @unique
+  clientId   String
+  score      Int
+  comment    String?
+  adminReply String?
+  repliedBy  String?
+  repliedAt  DateTime?
+  isPublic   Boolean   @default(false)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  client  User    @relation("ClientRatings", fields: [clientId], references: [id])
+  admin   User?   @relation("AdminReplies", fields: [repliedBy], references: [id])
+
+  @@index([bookingId])
+  @@index([clientId])
+  @@index([isPublic])
+}
+
+model CancellationAgreement {
+  id        String   @id @default(cuid())
+  bookingId String   @unique
+  clientId  String
+  version   String
+  amount    Float
+  agreedAt  DateTime @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  client  User    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+}
+
+model BlockedDate {
+  id        String   @id @default(cuid())
+  date      String   @unique
+  reason    String?
+  createdAt DateTime @default(now())
+}
+
+model PreparationTask {
+  id             String   @id @default(cuid())
+  bookingId      String
+  task           String
+  assignedPerson String?
+  dueDate        String?
+  isDone         Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+}
+
+model InventoryItem {
+  id                String   @id @default(cuid())
+  name              String
+  quantityAvailable Int
+  quantityReserved  Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([name])
+}
+
+model BookingExpense {
+  id          String   @id @default(cuid())
+  bookingId   String
+  description String
+  amount      Float
+  createdAt   DateTime @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+}
+
+model Setting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+
+  @@index([key])
+}
+
+model EmailOutbox {
+  id        String      @id @default(cuid())
+  to        String
+  subject   String
+  body      String
+  status    EmailStatus @default(PENDING)
+  attempts  Int         @default(0)
+  error     String?
+  createdAt DateTime    @default(now())
+  sentAt    DateTime?
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+enum EmailStatus {
+  PENDING
+  SENT
+  FAILED
+}
