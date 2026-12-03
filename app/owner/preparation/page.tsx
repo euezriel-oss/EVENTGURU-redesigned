@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from 'react'
 import { Navbar } from '@/components/Navbar'
 import { Footer } from '@/components/Footer'
+import { useFeedback } from '@/components/FeedbackProvider'
+import { Dialog } from '@/components/Dialog'
 import {
   ClipboardList,
   CheckCircle2,
@@ -13,7 +15,6 @@ import {
   User,
   Loader,
   Save,
-  X,
   Shield,
   AlertCircle,
   ChevronDown,
@@ -59,6 +60,7 @@ interface BookingWithTasks {
 }
 
 export default function OwnerPreparationPage() {
+  const { toast, confirm: askConfirmation } = useFeedback()
   const [bookings, setBookings] = useState<BookingWithTasks[]>([])
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
@@ -121,7 +123,7 @@ export default function OwnerPreparationPage() {
 
   const handleSubmitTask = async () => {
     if (!taskText.trim()) {
-      alert('Task description is required')
+      toast('Task description is required.', 'error')
       return
     }
 
@@ -139,7 +141,7 @@ export default function OwnerPreparationPage() {
             dueDate: dueDate || null,
           }),
         })
-        if (!res.ok) throw new Error('Failed to update task')
+        if (!res.ok) throw new Error('Failed to update task.')
       } else if (selectedBookingId) {
         // Create new task
         const res = await fetch('/api/owner/preparation', {
@@ -152,13 +154,14 @@ export default function OwnerPreparationPage() {
             dueDate: dueDate || null,
           }),
         })
-        if (!res.ok) throw new Error('Failed to create task')
+        if (!res.ok) throw new Error('Failed to create task.')
       }
 
       handleCloseModal()
+      toast(editingTask ? 'Task updated.' : 'Task added.')
       fetchPreparationData()
     } catch (err) {
-      alert('Error saving task')
+      toast(err instanceof Error ? err.message : 'Error saving task.', 'error')
     } finally {
       setSubmitting(false)
     }
@@ -172,20 +175,27 @@ export default function OwnerPreparationPage() {
         body: JSON.stringify({ taskId: task.id, isDone: !task.isDone }),
       })
       fetchPreparationData()
-    } catch (err) {
-      alert('Error updating task')
+    } catch {
+      toast('Error updating task.', 'error')
     }
   }
 
   const handleDeleteTask = async (taskId: string) => {
-    if (!confirm('Delete this preparation task?')) return
+    if (!(await askConfirmation({
+      title: 'Delete this preparation task?',
+      description: 'This removes it from the event checklist. This action cannot be undone.',
+      confirmLabel: 'Delete',
+      destructive: true,
+    }))) return
     try {
-      await fetch(`/api/owner/preparation?taskId=${taskId}`, {
+      const res = await fetch(`/api/owner/preparation?taskId=${taskId}`, {
         method: 'DELETE',
       })
+      if (!res.ok) throw new Error('Failed to delete task.')
+      toast('Preparation task deleted.')
       fetchPreparationData()
     } catch (err) {
-      alert('Error deleting task')
+      toast(err instanceof Error ? err.message : 'Error deleting task.', 'error')
     }
   }
 
@@ -220,7 +230,7 @@ export default function OwnerPreparationPage() {
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      <Navbar user={{ email: 'e.eventguru@gmail.com', role: 'MASTER_ADMIN', firstName: 'Edson', lastName: 'Azuelo' }} />
+      <Navbar />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 flex-1 w-full space-y-6">
         {/* Header */}
@@ -252,7 +262,7 @@ export default function OwnerPreparationPage() {
               <span>Events Needing Checklists</span>
             </div>
             <p className="text-xs text-amber-700">
-              The following approved events don't have preparation checklists yet:
+              The following approved events don&apos;t have preparation checklists yet:
             </p>
             <div className="flex flex-wrap gap-2">
               {getUpcomingBookings().map((b) => (
@@ -282,7 +292,7 @@ export default function OwnerPreparationPage() {
               />
             </div>
             <div className="flex items-center space-x-2">
-              <Filter className="w-4 h-4 text-[#6B7778]" />
+              <Filter className="w-4 h-4 text-ink-secondary" />
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as 'all' | 'pending' | 'done')}
@@ -397,7 +407,7 @@ export default function OwnerPreparationPage() {
                   {expandedBookingId === booking.id && (
                     <div className="border-t border-gray-100 bg-background/30 p-4 sm:p-6">
                       {booking.preparationTasks.length === 0 ? (
-                        <p className="text-center text-text-secondary py-4">No tasks added yet. Click "Add Task" to start.</p>
+                        <p className="text-center text-text-secondary py-4">No tasks added yet. Click &quot;Add Task&quot; to start.</p>
                       ) : (
                         <div className="space-y-2">
                           {booking.preparationTasks
@@ -475,28 +485,18 @@ export default function OwnerPreparationPage() {
         )}
       </main>
 
-      {/* Task Modal */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-charcoal/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95">
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-              <h3 className="font-serif text-xl font-bold text-charcoal">
-                {editingTask ? 'Edit Preparation Task' : 'Add Preparation Task'}
-              </h3>
-              <button
-                onClick={handleCloseModal}
-                className="text-charcoal/40 hover:text-charcoal"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-4">
+      <Dialog
+        open={modalOpen}
+        onClose={handleCloseModal}
+        title={editingTask ? 'Edit Preparation Task' : 'Add Preparation Task'}
+      >
+        <div className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-charcoal mb-1">
+                <label htmlFor="preparation-task" className="block text-xs font-semibold text-charcoal mb-1">
                   Task Description *
                 </label>
                 <textarea
+                  id="preparation-task"
                   value={taskText}
                   onChange={(e) => setTaskText(e.target.value)}
                   placeholder="e.g. Confirm flower delivery with vendor, Finalize seating chart, Prepare welcome signage..."
@@ -506,10 +506,11 @@ export default function OwnerPreparationPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-charcoal mb-1">
+                <label htmlFor="preparation-assigned-person" className="block text-xs font-semibold text-charcoal mb-1">
                   Assigned Person
                 </label>
                 <input
+                  id="preparation-assigned-person"
                   type="text"
                   value={assignedPerson}
                   onChange={(e) => setAssignedPerson(e.target.value)}
@@ -519,38 +520,37 @@ export default function OwnerPreparationPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-charcoal mb-1">
+                <label htmlFor="preparation-due-date" className="block text-xs font-semibold text-charcoal mb-1">
                   Due Date
                 </label>
                 <input
+                  id="preparation-due-date"
                   type="date"
                   value={dueDate}
                   onChange={(e) => setDueDate(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-teal/20 text-xs focus:outline-none focus:ring-2 focus:ring-teal"
                 />
               </div>
-            </div>
 
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={handleCloseModal}
-                className="px-4 py-2 rounded-xl border border-gray-200 text-xs font-semibold text-charcoal hover:bg-gray-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleSubmitTask}
-                disabled={submitting || !taskText.trim()}
-                className="px-4 py-2 rounded-xl bg-teal hover:bg-teal/90 text-white text-xs font-semibold disabled:opacity-50 shadow-soft"
-              >
-                {submitting ? 'Saving...' : editingTask ? 'Update Task' : 'Add Task'}
-              </button>
-            </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={handleCloseModal}
+              className="min-h-11 rounded-xl border border-gray-200 px-4 py-2 text-xs font-semibold text-charcoal hover:bg-gray-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleSubmitTask}
+              disabled={submitting || !taskText.trim()}
+              className="min-h-11 rounded-xl bg-teal px-4 py-2 text-xs font-semibold text-white shadow-soft hover:bg-teal/90 disabled:opacity-50"
+            >
+              {submitting ? 'Saving...' : editingTask ? 'Update Task' : 'Add Task'}
+            </button>
           </div>
         </div>
-      )}
+      </Dialog>
 
       <Footer />
     </div>

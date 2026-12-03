@@ -5,6 +5,7 @@ export interface PublicAppSettings {
   downPaymentPercentage: number
   cancellationFee: number
   showPackagePrices: boolean
+  showPackageFlyers: boolean
   agreementVersion: string
 }
 
@@ -13,6 +14,7 @@ const DEFAULTS: PublicAppSettings = {
   downPaymentPercentage: 30,
   cancellationFee: 2000,
   showPackagePrices: false,
+  showPackageFlyers: false,
   agreementVersion: '2026-11-v1',
 }
 
@@ -29,6 +31,7 @@ export async function getSettings(): Promise<PublicAppSettings> {
     downPaymentPercentage: num('DOWN_PAYMENT_PERCENTAGE', DEFAULTS.downPaymentPercentage),
     cancellationFee: num('CANCELLATION_FEE', DEFAULTS.cancellationFee),
     showPackagePrices: (map.get('SHOW_PACKAGE_PRICES') ?? 'false') === 'true',
+    showPackageFlyers: (map.get('SHOW_PACKAGE_FLYERS') ?? 'false') === 'true',
     agreementVersion: map.get('AGREEMENT_VERSION') || DEFAULTS.agreementVersion,
   }
 }

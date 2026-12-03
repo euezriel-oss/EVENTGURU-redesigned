@@ -4,19 +4,21 @@ import { requireAuth } from '@/lib/session'
 import { jsonError, serverError } from '@/lib/api'
 import { saveUpload } from '@/lib/uploads'
 
-async function getAuthorizedThread(id: string, user: { id: string; role: string }) {
-  if (user.role === 'SUB_ADMIN') return null
-  const thread = await prisma.chatThread.findUnique({ where: { id } })
-  if (!thread || (user.role === 'CLIENT' && thread.clientId !== user.id)) return null
-  return thread
+async function getAuthorizedThread(id: string) {
+  return prisma.chatThread.findUnique({ where: { id } })
+}
+
+function canAccessThread(user: { id: string; role: string }, thread: { clientId: string }) {
+  return user.role === 'MASTER_ADMIN' || (user.role === 'CLIENT' && thread.clientId === user.id)
 }
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const user = await requireAuth()
     const { id } = await params
-    const thread = await getAuthorizedThread(id, user)
-    if (!thread) return jsonError('Chat not found or access denied', 404)
+    const thread = await getAuthorizedThread(id)
+    if (!thread) return jsonError('Chat not found', 404)
+    if (!canAccessThread(user, thread)) return jsonError('Access denied', 403)
     await prisma.chatMessage.updateMany({
       where: { threadId: id, senderId: { not: user.id }, readAt: null },
       data: { readAt: new Date() },
@@ -45,8 +47,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   try {
     const user = await requireAuth()
     const { id } = await params
-    const thread = await getAuthorizedThread(id, user)
-    if (!thread) return jsonError('Chat not found or access denied', 404)
+    const thread = await getAuthorizedThread(id)
+    if (!thread) return jsonError('Chat not found', 404)
+    if (!canAccessThread(user, thread)) return jsonError('Access denied', 403)
     const form = await request.formData()
     const content = String(form.get('content') || '').trim()
     const replyToId = String(form.get('replyToId') || '') || null

@@ -40,7 +40,7 @@ export function StatusTimeline({ status, timelineJson }: StatusTimelineProps) {
   if (activeIndex === -1) {
     return (
       <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-center">
-        <p className="text-sm font-semibold text-[#D9776B]">
+        <p className="text-sm font-semibold text-brand-red">
           This booking was {status.toLowerCase()}.
         </p>
       </div>
@@ -49,7 +49,7 @@ export function StatusTimeline({ status, timelineJson }: StatusTimelineProps) {
 
   return (
     <div className="py-6">
-      <h3 className="font-serif text-lg font-semibold text-[#2E3A3B] mb-6">
+      <h3 className="font-serif text-lg font-semibold text-ink mb-6">
         Booking Status Timeline
       </h3>
       <div className="relative">
@@ -65,19 +65,19 @@ export function StatusTimeline({ status, timelineJson }: StatusTimelineProps) {
             return (
               <div key={step.key} className="flex md:flex-col items-start md:items-center space-x-3 md:space-x-0 md:space-y-3">
                 <div
-                  className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-all ${
+                  className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-[background-color,border-color,color,box-shadow] duration-fast ${
                     isCompleted
-                      ? 'bg-[#2F7F8A] text-white shadow-soft'
-                      : 'bg-white border-2 border-gray-200 text-[#6B7778]'
-                  } ${isCurrent ? 'ring-4 ring-[#5FB8C4]/30' : ''}`}
+                      ? 'bg-teal text-white shadow-soft'
+                      : 'bg-white border-2 border-gray-200 text-ink-secondary'
+                  } ${isCurrent ? 'ring-4 ring-teal/30' : ''}`}
                 >
                   <Icon className="w-5 h-5" />
                 </div>
                 <div className="md:text-center">
-                  <p className={`text-sm font-semibold ${isCompleted ? 'text-[#2E3A3B]' : 'text-[#6B7778]'}`}>
+                  <p className={`text-sm font-semibold ${isCompleted ? 'text-ink' : 'text-ink-secondary'}`}>
                     {step.label}
                   </p>
-                  <p className="text-xs text-[#6B7778] mt-0.5 md:max-w-[120px] md:mx-auto">
+                  <p className="text-xs text-ink-secondary mt-0.5 md:max-w-[120px] md:mx-auto">
                     {step.desc}
                   </p>
                 </div>

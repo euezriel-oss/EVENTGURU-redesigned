@@ -3,7 +3,6 @@ import { prisma } from '@/lib/prisma'
 import { getSession } from '@/lib/session'
 import { serverError } from '@/lib/api'
 import { todayManila } from '@/lib/dates'
-import { getSettings } from '@/lib/settings'
 
 export async function GET(request: NextRequest) {
   try {
@@ -35,7 +34,6 @@ export async function GET(request: NextRequest) {
       unavailableDates: [...new Set(approved.map((booking) => booking.eventDate))],
       blockedDates: blocked,
       ownBookings: own,
-      settings: await getSettings(),
     })
   } catch (error) {
     return serverError(error, 'Failed to load availability')

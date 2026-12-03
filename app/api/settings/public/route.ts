@@ -8,6 +8,7 @@ export async function GET() {
     return NextResponse.json({
       settings: [
         { key: 'SHOW_PACKAGE_PRICES', value: String(settings.showPackagePrices) },
+        { key: 'SHOW_PACKAGE_FLYERS', value: String(settings.showPackageFlyers) },
         { key: 'DOWN_PAYMENT_PERCENTAGE', value: String(settings.downPaymentPercentage) },
         { key: 'CANCELLATION_FEE', value: String(settings.cancellationFee) },
         { key: 'AGREEMENT_VERSION', value: settings.agreementVersion },

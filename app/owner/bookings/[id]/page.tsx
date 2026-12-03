@@ -1,11 +1,12 @@
 'use client'
 
-import React, { useEffect, useState, use } from 'react'
+import React, { useCallback, useEffect, useState, use } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Navbar } from '@/components/Navbar'
 import { Footer } from '@/components/Footer'
 import { StatusTimeline } from '@/components/StatusTimeline'
+import { useFeedback } from '@/components/FeedbackProvider'
 import {
   ArrowLeft,
   Calendar,
@@ -92,6 +93,7 @@ interface BookingDetail {
 export default function OwnerBookingDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params)
   const router = useRouter()
+  const { toast } = useFeedback()
   const [booking, setBooking] = useState<BookingDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState(false)
@@ -106,7 +108,7 @@ export default function OwnerBookingDetailPage({ params }: { params: Promise<{ i
   const [editNotes, setEditNotes] = useState('')
   const [editTotalPrice, setEditTotalPrice] = useState<string>('')
 
-  const fetchBooking = async () => {
+  const fetchBooking = useCallback(async () => {
     try {
       const res = await fetch(`/api/bookings/${resolvedParams.id}`)
       if (!res.ok) {
@@ -128,11 +130,11 @@ export default function OwnerBookingDetailPage({ params }: { params: Promise<{ i
     } finally {
       setLoading(false)
     }
-  }
+  }, [resolvedParams.id])
 
   useEffect(() => {
     fetchBooking()
-  }, [resolvedParams.id])
+  }, [fetchBooking])
 
   const handleApprove = async () => {
     if (!booking) return
@@ -140,12 +142,14 @@ export default function OwnerBookingDetailPage({ params }: { params: Promise<{ i
     try {
       const res = await fetch(`/api/bookings/${booking.id}/approve`, { method: 'POST' })
       if (res.ok) {
+        toast('Booking approved.')
         await fetchBooking()
       } else {
-        alert('Failed to approve booking.')
+        const data: { error?: string } | null = await res.json().catch(() => null)
+        toast(data?.error || 'Failed to approve booking.', 'error')
       }
     } catch {
-      alert('Error approving booking.')
+      toast('Error approving booking.', 'error')
     } finally {
       setActionLoading(false)
     }
@@ -157,7 +161,14 @@ export default function OwnerBookingDetailPage({ params }: { params: Promise<{ i
     setSaving(true)
 
     try {
-      const payload: Record<string, any> = {
+      const payload: {
+        eventDate: string
+        venue: string
+        expectedGuestCount: number
+        preferredTheme: string
+        notes: string
+        totalPrice?: number
+      } = {
         eventDate: editEventDate,
         venue: editVenue,
         expectedGuestCount: editGuests,
@@ -177,13 +188,14 @@ export default function OwnerBookingDetailPage({ params }: { params: Promise<{ i
 
       if (res.ok) {
         setEditing(false)
+        toast('Event details saved.')
         await fetchBooking()
       } else {
         const errData = await res.json()
-        alert(errData.error || 'Failed to save changes.')
+        toast(errData.error || 'Failed to save changes.', 'error')
       }
     } catch {
-      alert('Network error while saving.')
+      toast('Network error while saving.', 'error')
     } finally {
       setSaving(false)
     }
@@ -202,13 +214,13 @@ export default function OwnerBookingDetailPage({ params }: { params: Promise<{ i
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      <Navbar user={{ email: 'e.eventguru@gmail.com', role: 'MASTER_ADMIN', firstName: 'Edson', lastName: 'Azuelo' }} />
+      <Navbar />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 flex-1 w-full space-y-6">
         <div className="flex items-center justify-between">
           <Link
             href="/owner/bookings"
-            className="inline-flex items-center text-sm font-medium text-[#6B7778] hover:text-[#2F7F8A] transition-colors"
+            className="inline-flex items-center text-sm font-medium text-ink-secondary hover:text-teal transition-colors"
           >
             <ArrowLeft className="w-4 h-4 mr-1.5" />
             Back to all bookings
@@ -289,10 +301,11 @@ export default function OwnerBookingDetailPage({ params }: { params: Promise<{ i
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div>
-                <label className="block text-xs font-semibold text-charcoal mb-1">
+                <label htmlFor="edit-event-date" className="block text-xs font-semibold text-charcoal mb-1">
                   Event Date (YYYY-MM-DD) *
                 </label>
                 <input
+                  id="edit-event-date"
                   type="date"
                   value={editEventDate}
                   onChange={(e) => setEditEventDate(e.target.value)}
@@ -302,10 +315,11 @@ export default function OwnerBookingDetailPage({ params }: { params: Promise<{ i
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-charcoal mb-1">
+                <label htmlFor="edit-venue" className="block text-xs font-semibold text-charcoal mb-1">
                   Venue / Location *
                 </label>
                 <input
+                  id="edit-venue"
                   type="text"
                   value={editVenue}
                   onChange={(e) => setEditVenue(e.target.value)}
@@ -315,10 +329,11 @@ export default function OwnerBookingDetailPage({ params }: { params: Promise<{ i
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-charcoal mb-1">
+                <label htmlFor="edit-guests" className="block text-xs font-semibold text-charcoal mb-1">
                   Expected Guest Count *
                 </label>
                 <input
+                  id="edit-guests"
                   type="number"
                   value={editGuests}
                   onChange={(e) => setEditGuests(parseInt(e.target.value, 10))}
@@ -329,10 +344,11 @@ export default function OwnerBookingDetailPage({ params }: { params: Promise<{ i
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-charcoal mb-1">
+                <label htmlFor="edit-total-price" className="block text-xs font-semibold text-charcoal mb-1">
                   Total Contract Price (PHP)
                 </label>
                 <input
+                  id="edit-total-price"
                   type="number"
                   value={editTotalPrice}
                   onChange={(e) => setEditTotalPrice(e.target.value)}
@@ -342,10 +358,11 @@ export default function OwnerBookingDetailPage({ params }: { params: Promise<{ i
               </div>
 
               <div className="md:col-span-2">
-                <label className="block text-xs font-semibold text-charcoal mb-1">
+                <label htmlFor="edit-theme" className="block text-xs font-semibold text-charcoal mb-1">
                   Preferred Theme / Styling Notes
                 </label>
                 <input
+                  id="edit-theme"
                   type="text"
                   value={editTheme}
                   onChange={(e) => setEditTheme(e.target.value)}
@@ -354,10 +371,11 @@ export default function OwnerBookingDetailPage({ params }: { params: Promise<{ i
               </div>
 
               <div className="md:col-span-2">
-                <label className="block text-xs font-semibold text-charcoal mb-1">
+                <label htmlFor="edit-notes" className="block text-xs font-semibold text-charcoal mb-1">
                   Internal / Special Notes
                 </label>
                 <textarea
+                  id="edit-notes"
                   value={editNotes}
                   onChange={(e) => setEditNotes(e.target.value)}
                   rows={3}
@@ -444,7 +462,7 @@ export default function OwnerBookingDetailPage({ params }: { params: Promise<{ i
                 {/* Add-ons list */}
                 {booking.addOns && booking.addOns.length > 0 && (
                   <div className="space-y-3 pt-2">
-                    <h4 className="text-xs font-semibold uppercase tracking-wider text-[#6B7778]">
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
                       Selected Add-Ons
                     </h4>
                     <div className="divide-y divide-gray-100 border border-teal/10 rounded-xl overflow-hidden">

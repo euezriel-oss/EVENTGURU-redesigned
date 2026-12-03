@@ -2,8 +2,16 @@ import { cookies } from 'next/headers'
 import crypto from 'crypto'
 import { prisma } from './prisma'
 
+export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7
+
 function getSecret(): string {
   const secret = process.env.NEXTAUTH_SECRET
+  if (process.env.NODE_ENV === 'production') {
+    if (!secret || secret.length < 32 || secret.includes('your-secret-here')) {
+      throw new Error('NEXTAUTH_SECRET must be set to a random value of at least 32 characters in production.')
+    }
+    return secret
+  }
   if (!secret) {
     throw new Error('NEXTAUTH_SECRET is missing. Add it to .env before starting the app.')
   }
@@ -24,6 +32,13 @@ export interface SessionUser {
   isActive: boolean
 }
 
+export interface TokenPayload extends SessionUser {
+  /** Unix seconds after which the token is invalid, independent of the cookie lifetime. */
+  exp: number
+  /** Must match User.tokenVersion; incremented on password change to invalidate old tokens. */
+  tokenVersion: number
+}
+
 export class AuthError extends Error {
   status: number
   constructor(message: string, status: number) {
@@ -32,13 +47,18 @@ export class AuthError extends Error {
   }
 }
 
-export function signToken(payload: SessionUser): string {
-  const data = Buffer.from(JSON.stringify(payload)).toString('base64url')
+export function signToken(payload: SessionUser & { exp?: number; tokenVersion?: number }): string {
+  const { exp, tokenVersion, ...user } = payload
+  const data = Buffer.from(JSON.stringify({
+    ...user,
+    exp: exp ?? Math.floor(Date.now() / 1000) + SESSION_MAX_AGE_SECONDS,
+    tokenVersion: tokenVersion ?? 0,
+  } satisfies TokenPayload)).toString('base64url')
   const signature = crypto.createHmac('sha256', SECRET_KEY).update(data).digest('base64url')
   return `${data}.${signature}`
 }
 
-export function verifyToken(token: string): SessionUser | null {
+export function verifyToken(token: string): TokenPayload | null {
   try {
     const [data, signature] = token.split('.')
     if (!data || !signature) return null
@@ -48,7 +68,10 @@ export function verifyToken(token: string): SessionUser | null {
     const b = Buffer.from(expectedSignature, 'base64url')
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null
 
-    return JSON.parse(Buffer.from(data, 'base64url').toString('utf-8')) as SessionUser
+    const payload = JSON.parse(Buffer.from(data, 'base64url').toString('utf-8')) as TokenPayload
+    if (typeof payload.exp !== 'number' || payload.exp * 1000 <= Date.now()) return null
+    if (typeof payload.tokenVersion !== 'number') return null
+    return payload
   } catch {
     return null
   }
@@ -73,10 +96,12 @@ export async function getSession(): Promise<SessionUser | null> {
       lastName: true,
       mustChangePassword: true,
       isActive: true,
+      tokenVersion: true,
     },
   })
 
-  if (!dbUser || !dbUser.isActive) return null
+  // Password changes bump tokenVersion, which invalidates every older token.
+  if (!dbUser || !dbUser.isActive || dbUser.tokenVersion !== claimed.tokenVersion) return null
 
   return {
     id: dbUser.id,
@@ -89,14 +114,14 @@ export async function getSession(): Promise<SessionUser | null> {
   }
 }
 
-export async function setSessionCookie(user: SessionUser) {
+export async function setSessionCookie(user: SessionUser & { tokenVersion?: number }) {
   const token = signToken(user)
   const cookieStore = await cookies()
   cookieStore.set('eventguru_session', token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
-    maxAge: 60 * 60 * 24 * 7,
+    maxAge: SESSION_MAX_AGE_SECONDS,
     path: '/',
   })
 }

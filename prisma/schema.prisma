@@ -17,6 +17,7 @@ model User {
   lastName           String
   isActive           Boolean  @default(true)
   mustChangePassword Boolean  @default(false)
+  tokenVersion       Int      @default(0)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
@@ -284,6 +285,7 @@ model ChatThread {
   id        String          @id @default(cuid())
   bookingId String? @unique
   clientId  String
+  type      ChatThreadType  @default(BOOKING)
   status    ChatThreadStatus @default(OPEN)
   createdAt DateTime        @default(now())
   updatedAt DateTime        @updatedAt
@@ -295,6 +297,12 @@ model ChatThread {
   @@index([bookingId])
   @@index([clientId])
   @@index([status])
+  @@index([clientId, type])
+}
+
+enum ChatThreadType {
+  BOOKING
+  INQUIRY
 }
 
 enum ChatThreadStatus {

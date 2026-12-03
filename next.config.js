@@ -1,12 +1,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   images: {
-    remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: '**',
-      },
-    ],
+    // All images are local (public/images/gallery/, private-assets/flyers/).
+    // No remote patterns needed.
+    formats: ['image/avif', 'image/webp'],
   },
 }
 

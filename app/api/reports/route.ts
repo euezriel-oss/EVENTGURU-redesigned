@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
+import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
+import { sumMoney } from '@/lib/money'
 import { getSession } from '@/lib/session'
+import { buildScheduleBreakdowns, sumNullable } from '@/lib/reports'
 
 export async function GET(request: NextRequest) {
   try {
     const user = await getSession()
-    if (!user || user.role !== 'MASTER_ADMIN') {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (user.role !== 'MASTER_ADMIN') {
+      return NextResponse.json({ error: 'Master Admin access required' }, { status: 403 })
     }
 
     const { searchParams } = new URL(request.url)
@@ -16,12 +20,9 @@ export async function GET(request: NextRequest) {
 
     if (type === 'bookings') {
       // Build where clause for date filtering
-      const where: Record<string, any> = {}
-      if (from || to) {
-        where.eventDate = {}
-        if (from) where.eventDate.gte = from
-        if (to) where.eventDate.lte = to
-      }
+      const where: Prisma.BookingWhereInput = from || to
+        ? { eventDate: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } }
+        : {}
 
       const bookings = await prisma.booking.findMany({
         where,
@@ -50,12 +51,9 @@ export async function GET(request: NextRequest) {
       const completedCount = bookings.filter((b) => b.status === 'COMPLETED').length
       const rejectedCount = bookings.filter((b) => b.status === 'REJECTED').length
       const cancelledCount = bookings.filter((b) => b.status === 'CANCELLED').length
-      const totalRevenue = bookings.reduce((sum, b) => sum + (b.totalPrice || 0), 0)
-      const totalCollected = bookings.reduce((sum, b) => sum + b.amountPaid, 0)
-      const totalOutstanding = bookings.reduce(
-        (sum, b) => sum + (b.remainingBalance || 0),
-        0
-      )
+      const totalRevenue = sumNullable(bookings.map((b) => b.totalPrice))
+      const totalCollected = sumMoney(bookings.map((b) => b.amountPaid))
+      const totalOutstanding = sumNullable(bookings.map((b) => b.remainingBalance))
 
       return NextResponse.json({
         type: 'bookings',
@@ -92,12 +90,14 @@ export async function GET(request: NextRequest) {
 
     if (type === 'payments') {
       // Date filter on payment createdAt
-      const where: Record<string, any> = {}
-      if (from || to) {
-        where.createdAt = {}
-        if (from) where.createdAt.gte = new Date(from + 'T00:00:00')
-        if (to) where.createdAt.lte = new Date(to + 'T23:59:59')
-      }
+      const where: Prisma.PaymentWhereInput = from || to
+        ? {
+            createdAt: {
+              ...(from ? { gte: new Date(from + 'T00:00:00') } : {}),
+              ...(to ? { lte: new Date(to + 'T23:59:59') } : {}),
+            },
+          }
+        : {}
 
       const payments = await prisma.payment.findMany({
         where,
@@ -127,11 +127,11 @@ export async function GET(request: NextRequest) {
       )
       const rejectedPayments = payments.filter((p) => p.status === 'REJECTED')
       const totalConfirmedAmount = confirmedPayments.reduce(
-        (sum, p) => sum + p.amount,
+        (sum, p) => sumMoney([sum, p.amount]),
         0
       )
       const totalPendingAmount = pendingPayments.reduce(
-        (sum, p) => sum + p.amount,
+        (sum, p) => sumMoney([sum, p.amount]),
         0
       )
 
@@ -163,13 +163,11 @@ export async function GET(request: NextRequest) {
 
     if (type === 'schedule') {
       // Schedule report: approved/completed bookings sorted by event date
-      const where: Record<string, any> = {
+      const where: Prisma.BookingWhereInput = {
         status: { in: ['APPROVED', 'COMPLETED'] },
-      }
-      if (from || to) {
-        where.eventDate = {}
-        if (from) where.eventDate.gte = from
-        if (to) where.eventDate.lte = to
+        ...(from || to
+          ? { eventDate: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } }
+          : {}),
       }
 
       const bookings = await prisma.booking.findMany({
@@ -190,34 +188,15 @@ export async function GET(request: NextRequest) {
         orderBy: { eventDate: 'asc' },
       })
 
-      // Group by month
-      const monthlyBreakdown: Record<
-        string,
-        { month: string; count: number; revenue: number }
-      > = {}
-      for (const b of bookings) {
-        const monthKey = b.eventDate.substring(0, 7) // yyyy-mm
-        if (!monthlyBreakdown[monthKey]) {
-          const [y, m] = monthKey.split('-')
-          const monthName = new Date(parseInt(y), parseInt(m) - 1).toLocaleString(
-            'default',
-            { month: 'long', year: 'numeric' }
-          )
-          monthlyBreakdown[monthKey] = { month: monthName, count: 0, revenue: 0 }
-        }
-        monthlyBreakdown[monthKey].count++
-        monthlyBreakdown[monthKey].revenue += b.totalPrice || 0
-      }
+      const { weeklyBreakdown, monthlyBreakdown } = buildScheduleBreakdowns(bookings)
 
       return NextResponse.json({
         type: 'schedule',
         summary: {
           totalConfirmedEvents: bookings.length,
-          totalScheduledRevenue: bookings.reduce(
-            (sum, b) => sum + (b.totalPrice || 0),
-            0
-          ),
-          monthlyBreakdown: Object.values(monthlyBreakdown),
+          totalScheduledRevenue: sumNullable(bookings.map((b) => b.totalPrice)),
+          weeklyBreakdown,
+          monthlyBreakdown,
         },
         data: bookings.map((b) => ({
           id: b.id,

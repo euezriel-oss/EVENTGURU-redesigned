@@ -5,8 +5,9 @@ import { getSession } from '@/lib/session'
 export async function GET(request: NextRequest) {
   try {
     const user = await getSession()
-    if (!user || user.role !== 'MASTER_ADMIN') {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (user.role !== 'MASTER_ADMIN') {
+      return NextResponse.json({ error: 'Master Admin access required' }, { status: 403 })
     }
 
     const { searchParams } = new URL(request.url)
@@ -51,8 +52,9 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const user = await getSession()
-    if (!user || user.role !== 'MASTER_ADMIN') {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (user.role !== 'MASTER_ADMIN') {
+      return NextResponse.json({ error: 'Master Admin access required' }, { status: 403 })
     }
 
     const body = await request.json()
@@ -87,8 +89,9 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   try {
     const user = await getSession()
-    if (!user || user.role !== 'MASTER_ADMIN') {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (user.role !== 'MASTER_ADMIN') {
+      return NextResponse.json({ error: 'Master Admin access required' }, { status: 403 })
     }
 
     const body = await request.json()
@@ -124,8 +127,9 @@ export async function PATCH(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   try {
     const user = await getSession()
-    if (!user || user.role !== 'MASTER_ADMIN') {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (user.role !== 'MASTER_ADMIN') {
+      return NextResponse.json({ error: 'Master Admin access required' }, { status: 403 })
     }
 
     const { searchParams } = new URL(request.url)

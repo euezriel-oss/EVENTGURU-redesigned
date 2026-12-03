@@ -47,11 +47,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ thread })
     }
     if (user.role === 'CLIENT' || threadClientId) {
-      const existing = await prisma.chatThread.findFirst({ where: { bookingId: null, clientId: threadClientId } })
-      if (existing) return NextResponse.json({ thread: existing })
       const client = await prisma.user.findFirst({ where: { id: threadClientId, role: 'CLIENT', isActive: true } })
       if (!client) return jsonError('Client not found', 404)
-      const thread = await prisma.chatThread.create({ data: { clientId: threadClientId } })
+      const existing = await prisma.chatThread.findFirst({ where: { type: 'INQUIRY', clientId: threadClientId } })
+      if (existing) return NextResponse.json({ thread: existing })
+      // A deterministic id keeps this a one-inquiry-per-client invariant even
+      // under concurrent requests: the second create falls back to this upsert.
+      const thread = await prisma.chatThread.upsert({
+        where: { id: `inquiry_${threadClientId}` },
+        update: {},
+        create: { id: `inquiry_${threadClientId}`, type: 'INQUIRY', clientId: threadClientId },
+      })
       return NextResponse.json({ thread }, { status: 201 })
     }
     return jsonError('Unable to create chat', 400)

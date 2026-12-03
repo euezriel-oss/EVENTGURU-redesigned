@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Navbar } from '@/components/Navbar'
 import { Footer } from '@/components/Footer'
+import { usePortalUser } from '@/components/PortalProvider'
 import { Calendar, CreditCard, Clock, CheckCircle2, AlertCircle, ArrowRight, Package } from 'lucide-react'
 
 interface Booking {
@@ -12,39 +13,20 @@ interface Booking {
   eventDate: string
   venue: string
   status: string
-  totalPrice: number
+  totalPrice: number | null
   amountPaid: number
-  remainingBalance: number
-  package: {
+  remainingBalance: number | null
+  package?: {
     name: string
-  }
-}
-
-interface User {
-  email: string
-  role: 'MASTER_ADMIN' | 'CLIENT'
-  firstName: string
-  lastName: string
-  mustChangePassword?: boolean
+  } | null
 }
 
 export default function ClientDashboard() {
-  const [user, setUser] = useState<User | null>(null)
+  const user = usePortalUser()
   const [bookings, setBookings] = useState<Booking[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    fetch('/api/auth/me')
-      .then((res) => res.json())
-      .then((data) => {
-        if (!data.user || data.user.role !== 'CLIENT') {
-          window.location.href = '/login'
-          return
-        }
-        setUser(data.user)
-      })
-      .catch(() => window.location.href = '/login')
-
     fetch('/api/bookings')
       .then((res) => res.json())
       .then((data) => setBookings(data.bookings || []))
@@ -60,10 +42,6 @@ export default function ClientDashboard() {
         </div>
       </div>
     )
-  }
-
-  if (!user) {
-    return null
   }
 
   const upcomingBooking = bookings.find((b) => b.status === 'APPROVED' || b.status === 'PENDING')
@@ -101,7 +79,7 @@ export default function ClientDashboard() {
               <Calendar className="w-5 h-5" />
             </div>
             <p className="text-3xl font-serif font-bold text-charcoal">{bookings.length}</p>
-            <p className="text-xs text-[#6B7778]">Events organized with eventguru</p>
+            <p className="text-xs text-ink-secondary">Events organized with eventguru</p>
           </div>
 
           <div className="bg-white rounded-2xl p-6 shadow-soft border border-teal/10 space-y-2">
@@ -110,7 +88,7 @@ export default function ClientDashboard() {
               <CreditCard className="w-5 h-5" />
             </div>
             <p className="text-3xl font-serif font-bold text-charcoal">₱{totalBalance.toLocaleString()}</p>
-            <p className="text-xs text-[#6B7778]">Across active bookings</p>
+            <p className="text-xs text-ink-secondary">Across active bookings</p>
           </div>
 
           <div className="bg-white rounded-2xl p-6 shadow-soft border border-teal/10 space-y-2">
@@ -119,9 +97,9 @@ export default function ClientDashboard() {
               <Clock className="w-5 h-5" />
             </div>
             <p className="text-lg font-serif font-bold text-charcoal truncate">
-              {upcomingBooking ? `${upcomingBooking.package.name} (${upcomingBooking.status})` : 'No Active Booking'}
+              {upcomingBooking ? `${upcomingBooking.package?.name || 'Custom Event Plan'} (${upcomingBooking.status})` : 'No Active Booking'}
             </p>
-            <p className="text-xs text-[#6B7778]">
+            <p className="text-xs text-ink-secondary">
               {upcomingBooking?.status === 'PENDING' ? 'Awaiting Mr. E approval' : 'In coordination'}
             </p>
           </div>
@@ -169,9 +147,9 @@ export default function ClientDashboard() {
                         {b.eventType}
                       </span>
                       <h3 className="font-serif text-xl font-bold text-charcoal mt-1">
-                        {b.package.name} Package
+                        {b.package?.name ? `${b.package.name} Package` : 'Custom Event Plan'}
                       </h3>
-                      <p className="text-xs text-[#6B7778] mt-0.5">
+                      <p className="text-xs text-ink-secondary mt-0.5">
                         {new Date(b.eventDate).toLocaleDateString(undefined, {
                           weekday: 'short',
                           year: 'numeric',
@@ -196,18 +174,18 @@ export default function ClientDashboard() {
                     </span>
                   </div>
 
-                  <div className="border-t border-gray-100 pt-3 text-xs space-y-1.5 text-[#6B7778]">
+                  <div className="border-t border-gray-100 pt-3 text-xs space-y-1.5 text-ink-secondary">
                     <div className="flex justify-between">
                       <span>Venue:</span>
                       <span className="font-medium text-charcoal">{b.venue}</span>
                     </div>
                     <div className="flex justify-between">
                       <span>Total Price:</span>
-                      <span className="font-medium text-charcoal">₱{b.totalPrice.toLocaleString()}</span>
+                      <span className="font-medium text-charcoal">{b.totalPrice === null ? 'Not set' : `₱${b.totalPrice.toLocaleString()}`}</span>
                     </div>
                     <div className="flex justify-between">
                       <span>Remaining Balance:</span>
-                      <span className="font-semibold text-teal">₱{b.remainingBalance.toLocaleString()}</span>
+                      <span className="font-semibold text-teal">{b.remainingBalance === null ? 'Not set' : `₱${b.remainingBalance.toLocaleString()}`}</span>
                     </div>
                   </div>
 
@@ -218,7 +196,7 @@ export default function ClientDashboard() {
                     >
                       View Details & Timeline
                     </Link>
-                    {b.remainingBalance > 0 && b.status === 'APPROVED' && (
+                    {(b.remainingBalance ?? 0) > 0 && b.status === 'APPROVED' && (
                       <Link
                         href={`/client/payment/${b.id}`}
                         className="flex-1 py-2 text-center rounded-lg bg-teal text-white text-xs font-semibold hover:bg-teal/90 transition-colors shadow-soft"

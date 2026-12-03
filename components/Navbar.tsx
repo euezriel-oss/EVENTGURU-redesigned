@@ -1,11 +1,14 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import Image from 'next/image'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { ChevronDown, LogOut, Menu, MessageCircle, Shield, User, X } from 'lucide-react'
 import { NotificationBell } from './NotificationBell'
+import { Wordmark } from './Wordmark'
+import { useSharedLiveUpdates } from './LiveUpdatesProvider'
+import { useOptionalPortalUser } from './PortalProvider'
+import { dashboardFor } from '@/lib/routes'
 
 export interface AppUser {
   id: string
@@ -40,66 +43,127 @@ const linksFor = (role: AppUser['role']): NavLink[] => role === 'CLIENT' ? [
 
 export type NavbarUser = Omit<AppUser, 'id'> & { id?: string }
 
-export function Navbar({ user }: { user?: NavbarUser | null }) {
+export function Navbar({ user: userProp }: { user?: NavbarUser | null }) {
+  const portalUser = useOptionalPortalUser()
+  // Explicit prop wins; otherwise fall back to the layout-provided session.
+  const user = userProp === undefined ? portalUser : userProp
   const [mobileOpen, setMobileOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
-  const [chatUnread, setChatUnread] = useState(0)
+  const moreRef = useRef<HTMLDivElement>(null)
+  const moreButtonRef = useRef<HTMLButtonElement>(null)
+  const mobileButtonRef = useRef<HTMLButtonElement>(null)
+  const { notices, setNotices, notificationUnread, setNotificationUnread, chatUnread, refresh } = useSharedLiveUpdates(Boolean(user), user?.role !== 'SUB_ADMIN')
   const pathname = usePathname()
   const router = useRouter()
   const links = user ? linksFor(user.role) : publicLinks
   const visible = user?.role === 'MASTER_ADMIN' ? links.slice(0, 4) : links
   const more = user?.role === 'MASTER_ADMIN' ? links.slice(4) : []
-  const home = user?.role === 'CLIENT' ? '/client/dashboard' : user?.role === 'SUB_ADMIN' ? '/sub-admin/dashboard' : user ? '/owner/dashboard' : '/'
+  const home = user ? dashboardFor(user.role) : '/'
   const profile = user?.role === 'CLIENT' ? '/client/profile' : user?.role === 'MASTER_ADMIN' ? '/owner/settings' : null
 
   useEffect(() => { setMobileOpen(false); setMoreOpen(false) }, [pathname])
+
   useEffect(() => {
-    if (!user || user.role === 'SUB_ADMIN') return
-    const load = () => fetch('/api/chat', { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((d) => d && setChatUnread(d.unreadTotal || 0)).catch(() => {})
-    load()
-    const timer = window.setInterval(load, 5000)
-    return () => window.clearInterval(timer)
-  }, [user])
+    if (!moreOpen) return
+    const closeOutside = (event: PointerEvent) => {
+      if (!moreRef.current?.contains(event.target as Node)) setMoreOpen(false)
+    }
+    const closeWithKeyboard = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMoreOpen(false)
+        moreButtonRef.current?.focus()
+      }
+    }
+    document.addEventListener('pointerdown', closeOutside)
+    document.addEventListener('keydown', closeWithKeyboard)
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside)
+      document.removeEventListener('keydown', closeWithKeyboard)
+    }
+  }, [moreOpen])
+
+  useEffect(() => {
+    if (!mobileOpen) return
+    const closeWithKeyboard = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMobileOpen(false)
+        mobileButtonRef.current?.focus()
+      }
+    }
+    document.addEventListener('keydown', closeWithKeyboard)
+    return () => document.removeEventListener('keydown', closeWithKeyboard)
+  }, [mobileOpen])
 
   const logout = async () => {
     await fetch('/api/auth/logout', { method: 'POST' })
     router.push('/login')
     router.refresh()
   }
-  const navLink = (link: NavLink, mobile = false) => (
-    <Link key={link.href} href={link.href} className={`${mobile ? 'block rounded-lg px-3 py-2.5' : 'whitespace-nowrap rounded-lg px-2.5 py-2 text-sm'} font-medium ${pathname === link.href || (link.href !== '/' && pathname.startsWith(`${link.href}/`)) ? 'bg-teal/10 text-teal' : 'text-[#5D696A] hover:bg-white hover:text-teal'}`}>
-      {link.label}{link.label === 'Chat' && chatUnread > 0 && <span className="ml-1.5 rounded-full bg-coral px-1.5 py-0.5 text-[10px] text-white">{chatUnread}</span>}
-    </Link>
-  )
+
+  const navLink = (link: NavLink, mobile = false) => {
+    const active = pathname === link.href || (link.href !== '/' && pathname.startsWith(`${link.href}/`))
+    return (
+      <Link
+        key={link.href}
+        href={link.href}
+        aria-current={active ? 'page' : undefined}
+        className={`${mobile ? 'flex min-h-11 w-full items-center px-3 py-2.5' : 'inline-flex min-h-11 items-center whitespace-nowrap px-2.5 py-2 text-sm'} rounded-xl font-medium transition-colors duration-200 ${active ? 'bg-[#E0FAFC] text-[#00798A]' : 'text-[#48484F] hover:bg-[#E0FAFC] hover:text-[#00798A]'}`}
+      >
+        {link.label}{link.label === 'Chat' && chatUnread > 0 && <span className="ml-1.5 rounded-full bg-[#C4001A] px-1.5 py-0.5 text-[10px] text-white" aria-label={`${chatUnread} unread chats`}>{chatUnread}</span>}
+      </Link>
+    )
+  }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-teal/10 bg-[#FAF7F2]/95 backdrop-blur-md print:hidden">
-      <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-        <Link href={home} className="relative h-14 w-40 shrink-0 sm:w-48" aria-label="eventguru home">
-          <Image src="/logo.png" alt="eventguru — E.L.A. Wedding & Event Decors" fill className="object-contain object-left" priority />
+    <header className="eg-navbar sticky top-0 z-40 bg-[#FBF8F3] text-[#1B1B1F] print:hidden">
+      <div className="mx-auto flex h-[80px] max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+        <Link href={home} className="eg-navbar-brand flex min-h-11 shrink-0 items-center rounded-xl" aria-label="E.L.A. Wedding & Event Decors eventguru home">
+          <Wordmark size="sm" aria-hidden="true" />
         </Link>
         <nav className="hidden items-center gap-0.5 lg:flex" aria-label="Main navigation">
           {visible.map((link) => navLink(link))}
-          {more.length > 0 && <div className="relative">
-            <button onClick={() => setMoreOpen(!moreOpen)} className="flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-medium text-[#5D696A] hover:bg-white hover:text-teal" aria-expanded={moreOpen}>More <ChevronDown className="h-4 w-4" /></button>
-            {moreOpen && <div className="absolute right-0 top-11 grid w-52 gap-1 rounded-xl border border-teal/15 bg-white p-2 shadow-xl">{more.map((link) => navLink(link, true))}</div>}
+          {more.length > 0 && <div className="relative" ref={moreRef}>
+            <button
+              ref={moreButtonRef}
+              type="button"
+              onClick={() => setMoreOpen(!moreOpen)}
+              className="flex min-h-11 items-center gap-1 rounded-xl px-3 py-2 text-sm font-medium text-[#48484F] transition-colors duration-200 hover:bg-[#E0FAFC] hover:text-[#00798A]"
+              aria-expanded={moreOpen}
+              aria-controls="owner-more-menu"
+            >
+              More <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${moreOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+            </button>
+            {moreOpen && <div id="owner-more-menu" className="absolute right-0 top-12 grid w-52 gap-1 rounded-xl border border-[#E2DED7] bg-white p-2 shadow-2xl">{more.map((link) => navLink(link, true))}</div>}
           </div>}
         </nav>
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           {user ? <>
-            <NotificationBell role={user.role} />
-            {user.role !== 'SUB_ADMIN' && <Link href={`${user.role === 'CLIENT' ? '/client' : '/owner'}/chat`} className="relative rounded-full p-2 text-[#6B7778] hover:bg-white hover:text-teal" aria-label="Chat"><MessageCircle className="h-5 w-5" />{chatUnread > 0 && <span className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full bg-coral" />}</Link>}
-            {profile && <Link href={profile} className="hidden items-center gap-2 rounded-lg border border-teal/15 bg-white px-3 py-2 text-xs font-semibold sm:flex" title={user.email}>{user.role === 'CLIENT' ? <User className="h-4 w-4 text-teal" /> : <Shield className="h-4 w-4 text-teal" />}<span className="max-w-20 truncate">{user.firstName}</span></Link>}
-            <button onClick={logout} className="rounded-full p-2 text-[#6B7778] hover:bg-red-50 hover:text-coral" aria-label="Sign out"><LogOut className="h-5 w-5" /></button>
-          </> : <div className="hidden items-center gap-2 sm:flex"><Link href="/login" className="px-3 py-2 text-sm font-semibold text-teal">Log in</Link><Link href="/register" className="rounded-xl bg-teal px-4 py-2.5 text-sm font-semibold text-white shadow-soft">Book now</Link></div>}
-          <button onClick={() => setMobileOpen(!mobileOpen)} className="rounded-lg p-2 text-charcoal hover:bg-white lg:hidden" aria-label="Toggle menu" aria-expanded={mobileOpen}>{mobileOpen ? <X /> : <Menu />}</button>
+            <span className="eg-notification"><NotificationBell role={user.role} notices={notices} unread={notificationUnread} setNotices={setNotices} setUnread={setNotificationUnread} refresh={refresh} /></span>
+            {/* Chat shortcut hides below sm: at 375px four 44px controls plus the
+              wordmark overflow the bar. Chat stays in the mobile menu. */}
+            {user.role !== 'SUB_ADMIN' && <Link href={`${user.role === 'CLIENT' ? '/client' : '/owner'}/chat`} className="relative hidden h-11 w-11 sm:flex items-center justify-center rounded-xl text-[#48484F] transition-colors duration-200 hover:bg-[#E0FAFC] hover:text-[#00798A]" aria-label="Chat"><MessageCircle className="h-5 w-5" aria-hidden="true" />{chatUnread > 0 && <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-[#F7031F]" aria-hidden="true" />}</Link>}
+            {profile && <Link href={profile} className="hidden min-h-11 items-center gap-2 rounded-xl border border-[#E2DED7] bg-white px-3 py-2 text-xs font-semibold text-[#1B1B1F] transition-colors duration-200 hover:border-[#00798A] sm:flex" title={user.email}>{user.role === 'CLIENT' ? <User className="h-4 w-4 text-[#00798A]" aria-hidden="true" /> : <Shield className="h-4 w-4 text-[#00798A]" aria-hidden="true" />}<span className="max-w-20 truncate">{user.firstName}</span></Link>}
+            <button type="button" onClick={logout} className="flex h-11 w-11 items-center justify-center rounded-xl text-[#48484F] transition-colors duration-200 hover:bg-[#FDE6E9] hover:text-[#C4001A]" aria-label="Sign out"><LogOut className="h-5 w-5" aria-hidden="true" /></button>
+          </> : <div className="hidden items-center gap-2 sm:flex"><Link href="/login" className="inline-flex min-h-11 items-center rounded-xl px-3 py-2 text-sm font-semibold text-[#1B1B1F] transition-colors duration-200 hover:bg-[#E0FAFC]">Log in</Link><Link href="/register" className="inline-flex min-h-11 items-center rounded-xl bg-[#00798A] px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#006572]">Book now</Link></div>}
+          <button
+            ref={mobileButtonRef}
+            type="button"
+            onClick={() => setMobileOpen(!mobileOpen)}
+            className="flex h-11 w-11 items-center justify-center rounded-xl text-[#1B1B1F] transition-colors duration-200 hover:bg-[#E0FAFC] lg:hidden"
+            aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={mobileOpen}
+            aria-controls="mobile-navigation"
+          >
+            {mobileOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
+          </button>
         </div>
       </div>
-      {mobileOpen && <nav className="max-h-[calc(100vh-76px)] space-y-1 overflow-y-auto border-t border-teal/10 bg-background px-4 py-4 shadow-lg lg:hidden" aria-label="Mobile navigation">
+      {mobileOpen && <nav id="mobile-navigation" className="eg-mobile-nav max-h-[calc(100vh-84px)] space-y-1 overflow-y-auto border-t border-[#E2DED7] bg-[#FBF8F3] px-4 py-4 shadow-2xl lg:hidden" aria-label="Mobile navigation">
         {links.map((link) => navLink(link, true))}
-        {!user && <div className="flex gap-2 pt-3"><Link href="/login" className="flex-1 rounded-xl border border-teal px-4 py-3 text-center font-semibold text-teal">Log in</Link><Link href="/register" className="flex-1 rounded-xl bg-teal px-4 py-3 text-center font-semibold text-white">Book now</Link></div>}
-        {user && <p className="border-t border-teal/10 px-3 pt-4 text-xs text-text-secondary">Signed in as {user.firstName} {user.lastName} · {user.role.replace('_', ' ')}</p>}
+        {!user && <div className="flex gap-2 pt-3"><Link href="/login" className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-[#00798A] px-4 py-3 text-center font-semibold text-[#00798A]">Log in</Link><Link href="/register" className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-[#00798A] px-4 py-3 text-center font-semibold text-white">Book now</Link></div>}
+        {user && <p className="border-t border-[#E2DED7] px-3 pt-4 text-xs text-[#55555D]">Signed in as {user.firstName} {user.lastName} · {user.role.replace('_', ' ')}</p>}
       </nav>}
+      <div className="eg-tricolor-rule" aria-hidden="true" />
     </header>
   )
 }

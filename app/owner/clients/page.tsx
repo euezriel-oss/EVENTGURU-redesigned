@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { Navbar } from '@/components/Navbar'
 import { Footer } from '@/components/Footer'
 import { Users, Search, Filter, MoreVertical, Mail, Phone, Calendar, MapPin, Loader, ChevronLeft, ChevronRight } from 'lucide-react'
@@ -24,17 +24,8 @@ interface Client {
   }>
 }
 
-interface User {
-  email: string
-  role: 'MASTER_ADMIN' | 'CLIENT'
-  firstName: string
-  lastName: string
-  mustChangePassword?: boolean
-}
-
 export default function OwnerClientsPage() {
   const [clients, setClients] = useState<Client[]>([])
-  const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all')
@@ -42,22 +33,7 @@ export default function OwnerClientsPage() {
   const [totalPages, setTotalPages] = useState(1)
   const clientsPerPage = 10
 
-  useEffect(() => {
-    fetch('/api/auth/me')
-      .then((res) => res.json())
-      .then((data) => {
-        if (!data.user || data.user.role !== 'MASTER_ADMIN') {
-          window.location.href = '/login'
-          return
-        }
-        setUser(data.user)
-      })
-      .catch(() => window.location.href = '/login')
-
-    fetchClients()
-  }, [currentPage])
-
-  const fetchClients = async () => {
+  const fetchClients = useCallback(async () => {
     setLoading(true)
     try {
       const params = new URLSearchParams({
@@ -77,7 +53,11 @@ export default function OwnerClientsPage() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [currentPage, searchQuery, statusFilter])
+
+  useEffect(() => {
+    fetchClients()
+  }, [fetchClients])
 
   const filteredClients = clients
 
@@ -105,13 +85,9 @@ export default function OwnerClientsPage() {
     )
   }
 
-  if (!user) {
-    return null
-  }
-
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      <Navbar user={user} />
+      <Navbar />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 flex-1 w-full space-y-6">
         {/* Header */}
@@ -134,7 +110,7 @@ export default function OwnerClientsPage() {
         <div className="bg-white rounded-2xl p-4 sm:p-6 shadow-soft border border-teal/10">
           <div className="flex flex-col sm:flex-row gap-4">
             <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[#6B7778]" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-ink-secondary" />
               <input
                 type="text"
                 placeholder="Search clients by name, email, or phone..."
@@ -147,7 +123,7 @@ export default function OwnerClientsPage() {
               />
             </div>
             <div className="flex items-center space-x-2">
-              <Filter className="w-5 h-5 text-[#6B7778]" />
+              <Filter className="w-5 h-5 text-ink-secondary" />
               <select
                 value={statusFilter}
                 onChange={(e) => {
@@ -184,7 +160,7 @@ export default function OwnerClientsPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead>
-                    <tr className="bg-background/50 border-b border-teal/10 text-xs text-[#6B7778] uppercase tracking-wider">
+                    <tr className="bg-background/50 border-b border-teal/10 text-xs text-ink-secondary uppercase tracking-wider">
                       <th className="p-4 font-semibold">Client</th>
                       <th className="p-4 font-semibold hidden md:table-cell">Contact</th>
                       <th className="p-4 font-semibold hidden lg:table-cell">Bookings</th>
@@ -204,10 +180,10 @@ export default function OwnerClientsPage() {
                               <p className="font-semibold text-charcoal">
                                 {client.firstName} {client.lastName}
                               </p>
-                              <p className="text-xs text-[#6B7778] truncate max-w-xs">{client.email}</p>
+                              <p className="text-xs text-ink-secondary truncate max-w-xs">{client.email}</p>
                             </div>
                           </td>
-                          <td className="p-4 hidden md:table-cell text-[#6B7778]">
+                          <td className="p-4 hidden md:table-cell text-ink-secondary">
                             <div className="space-y-1">
                               {client.phone && (
                                 <div className="flex items-center space-x-1.5 text-xs">
@@ -226,7 +202,7 @@ export default function OwnerClientsPage() {
                               {client._count.bookings} booking{client._count.bookings !== 1 ? 's' : ''}
                             </span>
                           </td>
-                          <td className="p-4 hidden lg:table-cell text-[#6B7778]">
+                          <td className="p-4 hidden lg:table-cell text-ink-secondary">
                             {latestBooking ? (
                               <>
                                 <p className="font-medium text-charcoal truncate max-w-xs">
@@ -251,19 +227,19 @@ export default function OwnerClientsPage() {
                               {client.isActive ? 'Active' : 'Inactive'}
                             </span>
                           </td>
-                          <td className="p-4 text-[#6B7778] text-xs hidden sm:table-cell">
+                          <td className="p-4 text-ink-secondary text-xs hidden sm:table-cell">
                             {formatDate(client.createdAt)}
                           </td>
                           <td className="p-4 text-right">
                             <div className="flex items-center justify-end space-x-2">
                               <button
-                                className="p-2 rounded-lg text-[#6B7778] hover:text-teal hover:bg-teal/10 transition-colors"
+                                className="p-2 rounded-lg text-ink-secondary hover:text-teal hover:bg-teal/10 transition-colors"
                                 title="View Details"
                               >
                                 <Calendar className="w-5 h-5" />
                               </button>
                               <button
-                                className="p-2 rounded-lg text-[#6B7778] hover:text-teal hover:bg-teal/10 transition-colors"
+                                className="p-2 rounded-lg text-ink-secondary hover:text-teal hover:bg-teal/10 transition-colors"
                                 title="More Options"
                               >
                                 <MoreVertical className="w-5 h-5" />
@@ -280,7 +256,7 @@ export default function OwnerClientsPage() {
               {/* Pagination */}
               {totalPages > 1 && (
                 <div className="px-4 py-4 border-t border-gray-100 flex items-center justify-between">
-                  <p className="text-xs text-[#6B7778]">
+                  <p className="text-xs text-ink-secondary">
                     Page {currentPage} of {totalPages}
                   </p>
                   <div className="flex items-center space-x-2">

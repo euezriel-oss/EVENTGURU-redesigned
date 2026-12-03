@@ -6,6 +6,14 @@ import Link from 'next/link'
 import { Navbar } from '@/components/Navbar'
 import { Footer } from '@/components/Footer'
 import { ArrowLeft, CreditCard, ShieldCheck, AlertCircle, Loader, CheckCircle2 } from 'lucide-react'
+import { moneyExceeds, percentageOf, roundMoney } from '@/lib/money'
+
+const PAYMENT_METHODS = [
+  { key: 'GCASH', label: 'GCash' },
+  { key: 'BANK_TRANSFER', label: 'Bank Transfer' },
+  { key: 'CASH_ON_VISIT', label: 'Cash on Visit' },
+] as const
+type PaymentMethod = typeof PAYMENT_METHODS[number]['key']
 
 interface Booking {
   id: string
@@ -24,7 +32,7 @@ export default function PaymentPage({ params }: { params: Promise<{ bookingId: s
 
   // Payment Form State
   const [amount, setAmount] = useState<string>('')
-  const [method, setMethod] = useState<'GCASH' | 'BANK_TRANSFER' | 'CASH_ON_VISIT'>('GCASH')
+  const [method, setMethod] = useState<PaymentMethod>('GCASH')
   const [referenceNumber, setReferenceNumber] = useState('')
   const [proofImage, setProofImage] = useState<File | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -35,13 +43,15 @@ export default function PaymentPage({ params }: { params: Promise<{ bookingId: s
     fetch('/api/bookings')
       .then((res) => res.json())
       .then((data) => {
-        const found = (data.bookings || []).find((b: any) => b.id === resolvedParams.bookingId)
+        const found = (data.bookings as Booking[] | undefined)?.find((b) => b.id === resolvedParams.bookingId)
         if (found) {
           setBooking(found)
           // Default amount to 30% downpayment or remaining balance
-          const downPayment = found.totalPrice * 0.3
-          const defaultAmt = found.amountPaid === 0 ? Math.min(downPayment, found.remainingBalance) : found.remainingBalance
-          setAmount(defaultAmt.toString())
+          const downPayment = percentageOf(found.totalPrice, 30)
+          const defaultAmt = found.amountPaid === 0
+            ? Math.min(downPayment, found.remainingBalance)
+            : found.remainingBalance
+          setAmount(roundMoney(defaultAmt).toString())
         }
       })
       .finally(() => setLoading(false))
@@ -62,13 +72,13 @@ export default function PaymentPage({ params }: { params: Promise<{ bookingId: s
     e.preventDefault()
     setError('')
 
-    const numAmount = parseFloat(amount)
-    if (isNaN(numAmount) || numAmount <= 0) {
+    const numAmount = roundMoney(Number(amount))
+    if (!Number.isFinite(numAmount) || numAmount <= 0) {
       setError('Please enter a valid amount')
       return
     }
 
-    if (numAmount > booking.remainingBalance) {
+    if (moneyExceeds(numAmount, booking.remainingBalance)) {
       setError(`Amount cannot exceed remaining balance of ₱${booking.remainingBalance.toLocaleString()}`)
       return
     }
@@ -118,12 +128,12 @@ export default function PaymentPage({ params }: { params: Promise<{ bookingId: s
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      <Navbar user={{ email: '', role: 'CLIENT', firstName: 'Client', lastName: '' }} />
+      <Navbar />
 
       <main className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 flex-1 w-full space-y-6">
         <Link
           href={`/client/bookings/${booking.id}`}
-          className="inline-flex items-center text-sm font-medium text-[#6B7778] hover:text-[#2F7F8A] transition-colors"
+          className="inline-flex items-center text-sm font-medium text-ink-secondary hover:text-teal transition-colors"
         >
           <ArrowLeft className="w-4 h-4 mr-1.5" />
           Back to booking details
@@ -142,13 +152,13 @@ export default function PaymentPage({ params }: { params: Promise<{ bookingId: s
           {/* Balance overview */}
           <div className="p-4 rounded-xl bg-background border border-teal/10 flex justify-between items-center text-sm">
             <div>
-              <p className="text-xs text-[#6B7778]">Remaining Balance</p>
+              <p className="text-xs text-ink-secondary">Remaining Balance</p>
               <p className="text-2xl font-serif font-bold text-teal">
                 ₱{booking.remainingBalance.toLocaleString()}
               </p>
             </div>
             <div className="text-right">
-              <p className="text-xs text-[#6B7778]">Total Contract</p>
+              <p className="text-xs text-ink-secondary">Total Contract</p>
               <p className="font-semibold text-charcoal">
                 ₱{booking.totalPrice.toLocaleString()}
               </p>
@@ -156,12 +166,12 @@ export default function PaymentPage({ params }: { params: Promise<{ bookingId: s
           </div>
 
           {/* Payment Instructions for Mr. E */}
-          <div className="p-4 rounded-xl bg-teal/5 border border-teal/20 space-y-2 text-xs text-[#2E3A3B]">
+          <div className="p-4 rounded-xl bg-teal/5 border border-teal/20 space-y-2 text-xs text-ink">
             <p className="font-semibold text-teal flex items-center space-x-1.5">
               <ShieldCheck className="w-4 h-4" />
               <span>Official Account Details for Edson Lumajen Azuelo:</span>
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[#6B7778]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-ink-secondary">
               <div>
                 <strong>GCash:</strong> 0977 186 2707 (Edson A.)
               </div>
@@ -169,7 +179,7 @@ export default function PaymentPage({ params }: { params: Promise<{ bookingId: s
                 <strong>Bank (BDO):</strong> 0012-3456-7890 (Edson Azuelo)
               </div>
             </div>
-            <p className="text-[11px] text-[#6B7778] pt-1">
+            <p className="text-[11px] text-ink-secondary pt-1">
               For cash payments, visit the office at 715 B.S. Aquino Dr., Villamonte, Bacolod City.
             </p>
           </div>
@@ -183,7 +193,7 @@ export default function PaymentPage({ params }: { params: Promise<{ bookingId: s
 
           {success && (
             <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-center space-y-1">
-              <CheckCircle2 className="w-6 h-6 text-emerald-600 mx-auto" />
+              <CheckCircle2 className="w-6 h-6 text-emerald-700 mx-auto" />
               <p className="text-sm font-semibold text-emerald-900">
                 Payment recorded successfully!
               </p>
@@ -199,15 +209,11 @@ export default function PaymentPage({ params }: { params: Promise<{ bookingId: s
                 Payment Method *
               </label>
               <div className="grid grid-cols-3 gap-3">
-                {[
-                  { key: 'GCASH', label: 'GCash' },
-                  { key: 'BANK_TRANSFER', label: 'Bank Transfer' },
-                  { key: 'CASH_ON_VISIT', label: 'Cash on Visit' },
-                ].map((m) => (
+                {PAYMENT_METHODS.map((m) => (
                   <button
                     key={m.key}
                     type="button"
-                    onClick={() => setMethod(m.key as any)}
+                    onClick={() => setMethod(m.key)}
                     className={`py-3 px-2 rounded-xl border text-xs font-semibold text-center transition-all ${
                       method === m.key
                         ? 'border-teal bg-teal text-white shadow-soft'
@@ -262,7 +268,7 @@ export default function PaymentPage({ params }: { params: Promise<{ bookingId: s
                 className="w-full rounded-lg border border-teal/20 bg-white px-4 py-2.5 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-teal/10 file:px-3 file:py-1.5 file:font-semibold file:text-teal"
                 required={method !== 'CASH_ON_VISIT'}
               />
-              <p className="mt-1 text-xs text-[#6B7778]">JPG, PNG, WEBP, or GIF, up to 5 MB.</p>
+              <p className="mt-1 text-xs text-ink-secondary">JPG, PNG, WEBP, or GIF, up to 5 MB.</p>
             </div>
 
             <button

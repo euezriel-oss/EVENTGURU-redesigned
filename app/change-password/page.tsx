@@ -114,7 +114,7 @@ export default function ChangePasswordPage() {
 
             {success && (
               <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex items-start space-x-3">
-                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
                 <p className="text-sm text-emerald-700 font-medium">
                   Password updated! Redirecting to dashboard...
                 </p>

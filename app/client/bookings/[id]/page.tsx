@@ -5,10 +5,12 @@ import Link from 'next/link'
 import { Navbar } from '@/components/Navbar'
 import { Footer } from '@/components/Footer'
 import { StatusTimeline } from '@/components/StatusTimeline'
-import { ArrowLeft, CreditCard, Calendar, MapPin, Users, Sparkles, Clock, History, AlertCircle } from 'lucide-react'
+import { CancelBookingDialog } from '@/components/CancelBookingDialog'
+import { ArrowLeft, CreditCard, Calendar, MapPin, Users, Sparkles, History } from 'lucide-react'
 
 interface BookingDetail {
   id: string
+  type?: 'PACKAGE' | 'CUSTOM'
   eventType: string
   eventDate: string
   venue: string
@@ -17,19 +19,19 @@ interface BookingDetail {
   notes: string
   status: string
   statusTimeline: string
-  totalPrice: number
+  totalPrice: number | null
   amountPaid: number
-  remainingBalance: number
+  remainingBalance: number | null
   rejectionReason?: string
-  package: {
+  package?: {
     name: string
-    basePrice: number
-  }
+    basePrice: number | null
+  } | null
   addOns: Array<{
     quantity: number
     addOn: {
       name: string
-      price: number
+      price: number | null
       unit: string
     }
   }>
@@ -61,7 +63,7 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
     fetch('/api/bookings')
       .then((res) => res.json())
       .then((data) => {
-        const found = (data.bookings || []).find((b: any) => b.id === resolvedParams.id)
+        const found = (data.bookings as BookingDetail[] | undefined)?.find((b) => b.id === resolvedParams.id)
         setBooking(found || null)
       })
       .finally(() => setLoading(false))
@@ -80,12 +82,12 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      <Navbar user={{ email: '', role: 'CLIENT', firstName: 'Client', lastName: '' }} />
+      <Navbar />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 flex-1 w-full space-y-8">
         <Link
           href="/client/bookings"
-          className="inline-flex items-center text-sm font-medium text-[#6B7778] hover:text-[#2F7F8A] transition-colors"
+          className="inline-flex items-center text-sm font-medium text-ink-secondary hover:text-teal transition-colors"
         >
           <ArrowLeft className="w-4 h-4 mr-1.5" />
           Back to all bookings
@@ -99,22 +101,25 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
                 {booking.eventType}
               </span>
               <h1 className="font-serif text-3xl font-bold text-charcoal mt-1">
-                {booking.package.name} Package
+                {booking.package?.name ? `${booking.package.name} Package` : 'Custom Event Plan'}
               </h1>
-              <p className="text-xs text-[#6B7778]">
+              <p className="text-xs text-ink-secondary">
                 Event ID: {booking.id.slice(-8).toUpperCase()}
               </p>
             </div>
 
-            <div className="flex items-center gap-3">
-              {booking.remainingBalance > 0 && booking.status === 'APPROVED' && (
+            <div className="flex flex-wrap items-center gap-3">
+              {(booking.remainingBalance ?? 0) > 0 && booking.status === 'APPROVED' && (
                 <Link
                   href={`/client/payment/${booking.id}`}
-                  className="px-5 py-2.5 rounded-xl bg-teal text-white font-semibold text-sm hover:bg-teal/90 transition-all shadow-soft flex items-center space-x-2"
+                  className="min-h-11 px-5 py-2.5 rounded-xl bg-teal text-white font-semibold text-sm hover:bg-teal/90 transition-all shadow-soft flex items-center space-x-2"
                 >
                   <CreditCard className="w-4 h-4" />
                   <span>Make Payment</span>
                 </Link>
+              )}
+              {(booking.status === 'PENDING' || booking.status === 'APPROVED') && (
+                <CancelBookingDialog bookingId={booking.id} status={booking.status} onCancelled={(status) => setBooking((current) => current ? { ...current, status } : current)} />
               )}
             </div>
           </div>
@@ -132,7 +137,7 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
                 Event Details
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-                <div className="flex items-center space-x-3 text-[#6B7778]">
+                <div className="flex items-center space-x-3 text-ink-secondary">
                   <Calendar className="w-5 h-5 text-teal shrink-0" />
                   <div>
                     <p className="text-xs text-text-secondary">Date</p>
@@ -147,7 +152,7 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
                   </div>
                 </div>
 
-                <div className="flex items-center space-x-3 text-[#6B7778]">
+                <div className="flex items-center space-x-3 text-ink-secondary">
                   <MapPin className="w-5 h-5 text-teal shrink-0" />
                   <div>
                     <p className="text-xs text-text-secondary">Venue</p>
@@ -155,7 +160,7 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
                   </div>
                 </div>
 
-                <div className="flex items-center space-x-3 text-[#6B7778]">
+                <div className="flex items-center space-x-3 text-ink-secondary">
                   <Users className="w-5 h-5 text-teal shrink-0" />
                   <div>
                     <p className="text-xs text-text-secondary">Guests</p>
@@ -163,7 +168,7 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
                   </div>
                 </div>
 
-                <div className="flex items-center space-x-3 text-[#6B7778]">
+                <div className="flex items-center space-x-3 text-ink-secondary">
                   <Sparkles className="w-5 h-5 text-teal shrink-0" />
                   <div>
                     <p className="text-xs text-text-secondary">Theme</p>
@@ -175,7 +180,7 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
               {booking.notes && (
                 <div className="pt-4 border-t border-gray-100 text-xs">
                   <span className="font-semibold text-charcoal">Notes:</span>
-                  <p className="text-[#6B7778] mt-1">{booking.notes}</p>
+                  <p className="text-ink-secondary mt-1">{booking.notes}</p>
                 </div>
               )}
             </div>
@@ -188,18 +193,18 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
               </h2>
 
               {!booking.changeLogs || booking.changeLogs.length === 0 ? (
-                <p className="text-xs text-[#6B7778]">No changes have been recorded yet.</p>
+                <p className="text-xs text-ink-secondary">No changes have been recorded yet.</p>
               ) : (
                 <div className="space-y-3">
                   {booking.changeLogs.map((log) => (
                     <div key={log.id} className="p-3 rounded-xl bg-background border border-teal/10 text-xs space-y-1">
                       <div className="flex justify-between font-semibold text-charcoal">
                         <span>{log.changeDescription}</span>
-                        <span className="text-[#6B7778]">
+                        <span className="text-ink-secondary">
                           {new Date(log.createdAt).toLocaleDateString()}
                         </span>
                       </div>
-                      <div className="text-[#6B7778] flex gap-2">
+                      <div className="text-ink-secondary flex gap-2">
                         <span className="line-through text-red-500">{log.oldValue}</span>
                         <span>→</span>
                         <span className="text-teal font-medium">{log.newValue}</span>
@@ -218,18 +223,18 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
                 Financial Summary
               </h2>
 
-              <div className="space-y-2 text-sm text-[#6B7778] pb-4 border-b border-gray-100">
-                <div className="flex justify-between">
-                  <span>Total Package Cost:</span>
-                  <span className="font-semibold text-charcoal">₱{booking.totalPrice.toLocaleString()}</span>
+              <div className="space-y-2 text-sm text-ink-secondary pb-4 border-b border-gray-100">
+                <div className="flex justify-between gap-4">
+                  <span>Agreed total:</span>
+                  <span className="font-semibold text-charcoal">{booking.totalPrice === null ? 'Not set' : `₱${booking.totalPrice.toLocaleString()}`}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span>Confirmed Paid:</span>
-                  <span className="font-semibold text-emerald-600">₱{booking.amountPaid.toLocaleString()}</span>
+                <div className="flex justify-between gap-4">
+                  <span>Confirmed paid:</span>
+                  <span className="font-semibold text-emerald-700">₱{booking.amountPaid.toLocaleString()}</span>
                 </div>
-                <div className="flex justify-between text-base font-bold text-charcoal pt-2">
-                  <span>Remaining Balance:</span>
-                  <span className="text-teal">₱{booking.remainingBalance.toLocaleString()}</span>
+                <div className="flex justify-between gap-4 text-base font-bold text-charcoal pt-2">
+                  <span>Remaining balance:</span>
+                  <span className="text-teal">{booking.remainingBalance === null ? 'Not set' : `₱${booking.remainingBalance.toLocaleString()}`}</span>
                 </div>
               </div>
 
@@ -237,18 +242,22 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
               <div className="text-center pt-2">
                 <span
                   className={`inline-block px-4 py-1.5 rounded-full text-xs font-bold ${
-                    booking.remainingBalance === 0
+                    booking.totalPrice === null
+                      ? 'bg-teal/10 text-teal'
+                      : booking.remainingBalance === 0
                       ? 'bg-emerald-100 text-emerald-800'
                       : booking.amountPaid > 0
                       ? 'bg-amber-100 text-amber-800'
-                      : 'bg-red-100 text-red-800'
+                      : 'bg-amber-100 text-amber-800'
                   }`}
                 >
-                  {booking.remainingBalance === 0
+                  {booking.totalPrice === null
+                    ? 'AWAITING AGREED TOTAL'
+                    : booking.remainingBalance === 0
                     ? 'FULLY PAID'
                     : booking.amountPaid > 0
                     ? 'PARTIALLY PAID'
-                    : 'UNPAID (Down payment due)'}
+                    : 'UNPAID'}
                 </span>
               </div>
             </div>
@@ -260,7 +269,7 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
               </h2>
 
               {booking.payments.length === 0 ? (
-                <p className="text-xs text-[#6B7778]">No payments recorded yet.</p>
+                <p className="text-xs text-ink-secondary">No payments recorded yet.</p>
               ) : (
                 <div className="space-y-3">
                   {booking.payments.map((p) => (
@@ -279,8 +288,8 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
                           {p.status.replace('_', ' ')}
                         </span>
                       </div>
-                      <p className="text-[#6B7778]">Method: {p.method.replace('_', ' ')}</p>
-                      <p className="text-[#6B7778]">Ref: {p.referenceNumber}</p>
+                      <p className="text-ink-secondary">Method: {p.method.replace('_', ' ')}</p>
+                      <p className="text-ink-secondary">Ref: {p.referenceNumber}</p>
                       {p.rejectionReason && (
                         <p className="text-coral italic">Reason: {p.rejectionReason}</p>
                       )}

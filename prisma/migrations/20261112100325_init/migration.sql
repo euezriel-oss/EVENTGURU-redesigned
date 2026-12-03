@@ -4,9 +4,10 @@ CREATE TABLE "User" (
     "email" TEXT NOT NULL,
     "phone" TEXT NOT NULL,
     "passwordHash" TEXT NOT NULL,
-    "role" TEXT NOT NULL,
+    "role" TEXT NOT NULL DEFAULT 'CLIENT',
     "firstName" TEXT NOT NULL,
     "lastName" TEXT NOT NULL,
+    "isActive" BOOLEAN NOT NULL DEFAULT true,
     "mustChangePassword" BOOLEAN NOT NULL DEFAULT false,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL
@@ -17,7 +18,7 @@ CREATE TABLE "EventPackage" (
     "id" TEXT NOT NULL PRIMARY KEY,
     "name" TEXT NOT NULL,
     "eventType" TEXT NOT NULL,
-    "basePrice" REAL NOT NULL,
+    "basePrice" REAL,
     "baseGuestCount" INTEGER NOT NULL DEFAULT 100,
     "inclusions" TEXT NOT NULL,
     "photoUrl" TEXT,
@@ -31,7 +32,7 @@ CREATE TABLE "EventPackage" (
 CREATE TABLE "AddOn" (
     "id" TEXT NOT NULL PRIMARY KEY,
     "name" TEXT NOT NULL,
-    "price" REAL NOT NULL,
+    "price" REAL,
     "unit" TEXT NOT NULL,
     "isPlaceholder" BOOLEAN NOT NULL DEFAULT false,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -104,11 +105,15 @@ CREATE TABLE "BookingChangeLog" (
 -- CreateTable
 CREATE TABLE "Notification" (
     "id" TEXT NOT NULL PRIMARY KEY,
-    "clientId" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "type" TEXT NOT NULL DEFAULT 'SYSTEM',
+    "title" TEXT NOT NULL DEFAULT '',
     "message" TEXT NOT NULL,
+    "referenceId" TEXT,
+    "referenceType" TEXT,
     "isRead" BOOLEAN NOT NULL DEFAULT false,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT "Notification_clientId_fkey" FOREIGN KEY ("clientId") REFERENCES "User" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+    CONSTRAINT "Notification_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 
 -- CreateTable
@@ -117,7 +122,7 @@ CREATE TABLE "PreparationTask" (
     "bookingId" TEXT NOT NULL,
     "task" TEXT NOT NULL,
     "assignedPerson" TEXT,
-    "dueDate" DATETIME,
+    "dueDate" TEXT,
     "isDone" BOOLEAN NOT NULL DEFAULT false,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL,
@@ -150,6 +155,82 @@ CREATE TABLE "Setting" (
     "key" TEXT NOT NULL,
     "value" TEXT NOT NULL,
     "updatedAt" DATETIME NOT NULL
+);
+
+-- Legacy workflow tables are created here so the following expansion migration
+-- can rebuild them while preserving records on established installations.
+CREATE TABLE "ChatThread" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "bookingId" TEXT,
+    "clientId" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'OPEN',
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL,
+    CONSTRAINT "ChatThread_bookingId_fkey" FOREIGN KEY ("bookingId") REFERENCES "Booking" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT "ChatThread_clientId_fkey" FOREIGN KEY ("clientId") REFERENCES "User" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE TABLE "ChatMessage" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "threadId" TEXT NOT NULL,
+    "senderId" TEXT NOT NULL,
+    "content" TEXT NOT NULL DEFAULT '',
+    "messageType" TEXT NOT NULL DEFAULT 'TEXT',
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "ChatMessage_threadId_fkey" FOREIGN KEY ("threadId") REFERENCES "ChatThread" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT "ChatMessage_senderId_fkey" FOREIGN KEY ("senderId") REFERENCES "User" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
+);
+
+CREATE TABLE "Receipt" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "bookingId" TEXT NOT NULL,
+    "receiptNumber" TEXT NOT NULL,
+    "amount" REAL NOT NULL,
+    "issuedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "issuedBy" TEXT NOT NULL,
+    CONSTRAINT "Receipt_bookingId_fkey" FOREIGN KEY ("bookingId") REFERENCES "Booking" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE TABLE "SubAdminNotification" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "senderId" TEXT NOT NULL,
+    "receiverId" TEXT NOT NULL,
+    "title" TEXT NOT NULL,
+    "message" TEXT NOT NULL,
+    "isRead" BOOLEAN NOT NULL DEFAULT false,
+    "emailSent" BOOLEAN NOT NULL DEFAULT false,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "SubAdminNotification_senderId_fkey" FOREIGN KEY ("senderId") REFERENCES "User" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT "SubAdminNotification_receiverId_fkey" FOREIGN KEY ("receiverId") REFERENCES "User" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
+);
+
+CREATE TABLE "Rating" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "bookingId" TEXT NOT NULL,
+    "clientId" TEXT NOT NULL,
+    "score" INTEGER NOT NULL,
+    "comment" TEXT,
+    "adminReply" TEXT,
+    "repliedBy" TEXT,
+    "repliedAt" DATETIME,
+    "isPublic" BOOLEAN NOT NULL DEFAULT false,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL,
+    CONSTRAINT "Rating_bookingId_fkey" FOREIGN KEY ("bookingId") REFERENCES "Booking" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT "Rating_clientId_fkey" FOREIGN KEY ("clientId") REFERENCES "User" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT "Rating_repliedBy_fkey" FOREIGN KEY ("repliedBy") REFERENCES "User" ("id") ON DELETE SET NULL ON UPDATE CASCADE
+);
+
+CREATE TABLE "EmailOutbox" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "to" TEXT NOT NULL,
+    "subject" TEXT NOT NULL,
+    "body" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'PENDING',
+    "attempts" INTEGER NOT NULL DEFAULT 0,
+    "error" TEXT,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "sentAt" DATETIME
 );
 
 -- CreateIndex
@@ -204,7 +285,7 @@ CREATE INDEX "BookingChangeLog_bookingId_idx" ON "BookingChangeLog"("bookingId")
 CREATE INDEX "BookingChangeLog_userId_idx" ON "BookingChangeLog"("userId");
 
 -- CreateIndex
-CREATE INDEX "Notification_clientId_idx" ON "Notification"("clientId");
+CREATE INDEX "Notification_userId_idx" ON "Notification"("userId");
 
 -- CreateIndex
 CREATE INDEX "Notification_isRead_idx" ON "Notification"("isRead");
@@ -223,3 +304,16 @@ CREATE UNIQUE INDEX "Setting_key_key" ON "Setting"("key");
 
 -- CreateIndex
 CREATE INDEX "Setting_key_idx" ON "Setting"("key");
+
+CREATE INDEX "User_role_idx" ON "User"("role");
+CREATE INDEX "Notification_type_idx" ON "Notification"("type");
+CREATE UNIQUE INDEX "ChatThread_bookingId_key" ON "ChatThread"("bookingId");
+CREATE INDEX "ChatThread_bookingId_idx" ON "ChatThread"("bookingId");
+CREATE INDEX "ChatThread_clientId_idx" ON "ChatThread"("clientId");
+CREATE INDEX "ChatThread_status_idx" ON "ChatThread"("status");
+CREATE UNIQUE INDEX "Rating_bookingId_key" ON "Rating"("bookingId");
+CREATE INDEX "Rating_bookingId_idx" ON "Rating"("bookingId");
+CREATE INDEX "Rating_clientId_idx" ON "Rating"("clientId");
+CREATE INDEX "Rating_isPublic_idx" ON "Rating"("isPublic");
+CREATE INDEX "EmailOutbox_status_idx" ON "EmailOutbox"("status");
+CREATE INDEX "EmailOutbox_createdAt_idx" ON "EmailOutbox"("createdAt");

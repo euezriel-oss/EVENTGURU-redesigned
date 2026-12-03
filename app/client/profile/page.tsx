@@ -37,16 +37,15 @@ export default function ClientProfilePage() {
     fetch('/api/auth/me')
       .then((res) => res.json())
       .then((data) => {
-        if (!data.user || data.user.role !== 'CLIENT') {
-          window.location.href = '/login'
-          return
-        }
+        // The client layout already verified the session; this fetch only adds
+        // profile fields (phone, createdAt) that the session token does not carry.
+        if (!data.user) return
         setUser(data.user)
         setFirstName(data.user.firstName || '')
         setLastName(data.user.lastName || '')
         setPhone(data.user.phone || '')
       })
-      .catch(() => window.location.href = '/login')
+      .catch(() => setError('We could not load your profile. Please refresh.'))
       .finally(() => setLoading(false))
   }, [])
 
@@ -166,7 +165,7 @@ export default function ClientProfilePage() {
               Manage your personal information and security settings.
             </p>
           </div>
-          <div className="flex items-center space-x-2 text-xs text-[#6B7778]">
+          <div className="flex items-center space-x-2 text-xs text-ink-secondary">
             <Shield className="w-4 h-4" />
             <span>Client Portal</span>
           </div>
@@ -184,7 +183,7 @@ export default function ClientProfilePage() {
                   <h2 className="font-serif text-2xl font-bold text-charcoal">
                     {firstName || user.firstName} {lastName || user.lastName}
                   </h2>
-                  <p className="text-sm text-[#6B7778]">{user.email}</p>
+                  <p className="text-sm text-ink-secondary">{user.email}</p>
                   <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-teal/10 text-teal">
                     <Shield className="w-3 h-3 mr-1" />
                     Client
@@ -194,18 +193,18 @@ export default function ClientProfilePage() {
 
               <div className="border-t border-gray-100 pt-6 space-y-4">
                 <div>
-                  <p className="text-xs text-[#6B7778] uppercase tracking-wider mb-1">Member Since</p>
+                  <p className="text-xs text-ink-secondary uppercase tracking-wider mb-1">Member Since</p>
                   <p className="text-sm font-medium text-charcoal">{formatDate(user.createdAt)}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-[#6B7778] uppercase tracking-wider mb-1">Status</p>
-                  <p className="text-sm font-medium text-emerald-600 flex items-center space-x-1">
+                  <p className="text-xs text-ink-secondary uppercase tracking-wider mb-1">Status</p>
+                  <p className="text-sm font-medium text-emerald-700 flex items-center space-x-1">
                     <span className="w-2 h-2 rounded-full bg-emerald-500" />
                     <span>Active</span>
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs text-[#6B7778] uppercase tracking-wider mb-1">Role</p>
+                  <p className="text-xs text-ink-secondary uppercase tracking-wider mb-1">Role</p>
                   <p className="text-sm font-medium text-charcoal">Event Client</p>
                 </div>
               </div>
@@ -216,19 +215,19 @@ export default function ClientProfilePage() {
               <h3 className="font-semibold text-charcoal">Account Overview</h3>
               <div className="space-y-3 text-sm">
                 <div className="flex justify-between">
-                  <span className="text-[#6B7778]">Account Type</span>
+                  <span className="text-ink-secondary">Account Type</span>
                   <span className="font-medium text-charcoal">Standard Client</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#6B7778]">Email Verified</span>
-                  <span className="font-medium text-emerald-600 flex items-center space-x-1">
+                  <span className="text-ink-secondary">Email Verified</span>
+                  <span className="font-medium text-emerald-700 flex items-center space-x-1">
                     <span className="w-4 h-4">✓</span>
                     <span>Yes</span>
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#6B7778]">2FA Enabled</span>
-                  <span className="font-medium text-amber-600">No</span>
+                  <span className="text-ink-secondary">2FA Enabled</span>
+                  <span className="font-medium text-amber-800">No</span>
                 </div>
               </div>
             </div>
@@ -244,7 +243,7 @@ export default function ClientProfilePage() {
 
               {success && (
                 <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center space-x-3 animate-fade-in">
-                  <span className="w-5 h-5 text-emerald-600">✓</span>
+                  <span className="w-5 h-5 text-emerald-700">✓</span>
                   <p className="text-sm text-emerald-800">Profile updated successfully!</p>
                 </div>
               )}
@@ -297,7 +296,7 @@ export default function ClientProfilePage() {
                     disabled
                     className="w-full px-4 py-3 rounded-lg border border-gray-200 text-sm bg-gray-50 cursor-not-allowed"
                   />
-                  <p className="text-xs text-[#6B7778] mt-1">Email cannot be changed. Contact support if needed.</p>
+                  <p className="text-xs text-ink-secondary mt-1">Email cannot be changed. Contact support if needed.</p>
                 </div>
 
                 <div>
@@ -340,7 +339,7 @@ export default function ClientProfilePage() {
                     </div>
                     <div>
                       <h3 className="font-semibold text-charcoal">Change Password</h3>
-                      <p className="text-xs text-[#6B7778]">Update your account password</p>
+                      <p className="text-xs text-ink-secondary">Update your account password</p>
                     </div>
                   </div>
                 </div>
@@ -364,7 +363,7 @@ export default function ClientProfilePage() {
                       <button
                         type="button"
                         onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6B7778] hover:text-teal"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-secondary hover:text-teal"
                         aria-label={showPassword ? 'Hide password' : 'Show password'}
                       >
                         {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
@@ -387,7 +386,7 @@ export default function ClientProfilePage() {
                       minLength={8}
                       className="w-full px-4 py-3 rounded-lg border border-teal/20 text-sm focus:outline-none focus:ring-2 focus:ring-teal transition-all"
                     />
-                    <p className="text-xs text-[#6B7778] mt-1">Minimum 8 characters</p>
+                    <p className="text-xs text-ink-secondary mt-1">Minimum 8 characters</p>
                   </div>
                   <div>
                     <label htmlFor="confirmPassword" className="block text-xs font-semibold text-charcoal mb-1.5">
@@ -428,7 +427,7 @@ export default function ClientProfilePage() {
                 </span>
                 <span>Danger Zone</span>
               </h2>
-              <p className="text-sm text-[#6B7778]">
+              <p className="text-sm text-ink-secondary">
                 Once you delete your account, there is no going back. Please be certain.
               </p>
               <button

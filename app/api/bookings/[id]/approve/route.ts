@@ -24,10 +24,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       })
       if (conflict) throw new Error('DATE_CONFLICT')
       const timeline = { ...parseTimeline(booking.statusTimeline), approved: new Date().toISOString() }
-      const result = await tx.booking.update({
-        where: { id },
+      const claimed = await tx.booking.updateMany({
+        where: { id, status: 'PENDING' },
         data: { status: 'APPROVED', rejectionReason: null, statusTimeline: JSON.stringify(timeline) },
       })
+      if (claimed.count !== 1) throw new Error('STATE_CONFLICT')
+      const result = await tx.booking.findUniqueOrThrow({ where: { id } })
       const competitors = await tx.booking.findMany({
         where: { eventDate: booking.eventDate, status: 'PENDING', id: { not: id } },
         select: { id: true, clientId: true },
@@ -73,6 +75,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ booking: updated })
   } catch (error) {
     if (error instanceof Error && error.message === 'DATE_CONFLICT') return jsonError('Another approved event already reserves this date', 409)
+    if (error instanceof Error && error.message === 'STATE_CONFLICT') return jsonError('Booking was already processed', 409)
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
+      return jsonError('Another approved event already reserves this date', 409)
+    }
     return serverError(error, 'Failed to approve booking')
   }
 }

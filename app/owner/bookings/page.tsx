@@ -4,6 +4,8 @@ import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Navbar } from '@/components/Navbar'
 import { Footer } from '@/components/Footer'
+import { useFeedback } from '@/components/FeedbackProvider'
+import { Dialog } from '@/components/Dialog'
 import {
   Calendar,
   Users,
@@ -50,6 +52,7 @@ interface BookingItem {
 }
 
 export default function OwnerBookingsPage() {
+  const { toast } = useFeedback()
   const [bookings, setBookings] = useState<BookingItem[]>([])
   const [loading, setLoading] = useState(true)
   const [filterStatus, setFilterStatus] = useState<string>('ALL')
@@ -80,12 +83,14 @@ export default function OwnerBookingsPage() {
     try {
       const res = await fetch(`/api/bookings/${id}/approve`, { method: 'POST' })
       if (res.ok) {
+        toast('Booking approved.')
         await fetchBookings()
       } else {
-        alert('Failed to approve booking.')
+        const data: { error?: string } | null = await res.json().catch(() => null)
+        toast(data?.error || 'Failed to approve booking.', 'error')
       }
-    } catch (err) {
-      alert('Error approving booking.')
+    } catch {
+      toast('Error approving booking.', 'error')
     } finally {
       setActionLoading(null)
     }
@@ -99,7 +104,7 @@ export default function OwnerBookingsPage() {
 
   const handleConfirmReject = async () => {
     if (!selectedBookingId || !rejectReason.trim()) {
-      alert('Please enter a reason for rejecting.')
+      toast('Please enter a reason for rejecting.', 'error')
       return
     }
     setActionLoading(selectedBookingId)
@@ -111,12 +116,14 @@ export default function OwnerBookingsPage() {
       })
       if (res.ok) {
         setRejectModalOpen(false)
+        toast('Booking rejected.')
         await fetchBookings()
       } else {
-        alert('Failed to reject booking.')
+        const data: { error?: string } | null = await res.json().catch(() => null)
+        toast(data?.error || 'Failed to reject booking.', 'error')
       }
-    } catch (err) {
-      alert('Error rejecting booking.')
+    } catch {
+      toast('Error rejecting booking.', 'error')
     } finally {
       setActionLoading(null)
     }
@@ -158,7 +165,7 @@ export default function OwnerBookingsPage() {
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      <Navbar user={{ email: 'e.eventguru@gmail.com', role: 'MASTER_ADMIN', firstName: 'Edson', lastName: 'Azuelo' }} />
+      <Navbar />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 flex-1 w-full space-y-6">
         {/* Header */}
@@ -338,59 +345,43 @@ export default function OwnerBookingsPage() {
         )}
       </main>
 
-      {/* Reject Modal */}
-      {rejectModalOpen && (
-        <div className="fixed inset-0 z-50 bg-charcoal/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95">
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-              <h3 className="font-serif text-xl font-bold text-charcoal">
-                Decline Booking Request
-              </h3>
-              <button
-                onClick={() => setRejectModalOpen(false)}
-                className="text-charcoal/40 hover:text-charcoal"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <p className="text-xs text-text-secondary leading-relaxed">
-              Please specify the reason for declining. This message will be sent directly to the client as an in-app notification.
-            </p>
-
-            <div>
-              <label className="block text-xs font-semibold text-charcoal mb-1">
-                Reason for Rejection *
-              </label>
-              <textarea
-                value={rejectReason}
-                onChange={(e) => setRejectReason(e.target.value)}
-                placeholder="e.g. Schedule already fully booked, venue outside service radius, etc."
-                rows={4}
-                className="w-full p-3 rounded-xl border border-teal/20 text-xs focus:outline-none focus:ring-2 focus:ring-teal"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setRejectModalOpen(false)}
-                className="px-4 py-2 rounded-xl border border-gray-200 text-xs font-semibold text-charcoal hover:bg-gray-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmReject}
-                disabled={!rejectReason.trim()}
-                className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold disabled:opacity-50 shadow-soft"
-              >
-                Confirm Decline
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Dialog
+        open={rejectModalOpen}
+        onClose={() => setRejectModalOpen(false)}
+        title="Decline Booking Request"
+        description="Please specify the reason for declining. This message will be sent directly to the client as an in-app notification."
+        footer={(
+          <>
+            <button
+              type="button"
+              onClick={() => setRejectModalOpen(false)}
+              className="min-h-11 rounded-xl border border-gray-200 px-4 py-2 text-xs font-semibold text-charcoal hover:bg-gray-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirmReject}
+              disabled={!rejectReason.trim()}
+              className="min-h-11 rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white shadow-soft hover:bg-red-700 disabled:opacity-50"
+            >
+              Confirm Decline
+            </button>
+          </>
+        )}
+      >
+        <label htmlFor="booking-rejection-reason" className="mb-1 block text-xs font-semibold text-charcoal">
+          Reason for Rejection *
+        </label>
+        <textarea
+          id="booking-rejection-reason"
+          value={rejectReason}
+          onChange={(e) => setRejectReason(e.target.value)}
+          placeholder="e.g. Schedule already fully booked, venue outside service radius, etc."
+          rows={4}
+          className="w-full rounded-xl border border-teal/20 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-teal"
+        />
+      </Dialog>
 
       <Footer />
     </div>

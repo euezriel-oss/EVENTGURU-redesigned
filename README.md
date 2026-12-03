@@ -1,300 +1,109 @@
-# eventguru - E.L.A. Wedding & Event Decors
+# eventguru
 
-## Complete Event Management System for Mr. E
+Event management for **E.L.A. Wedding & Event Decors**, built with Next.js 15, TypeScript, Prisma, SQLite, and Tailwind CSS.
 
-A full-stack Next.js application for managing wedding and event coordination services in Bacolod City, Philippines. Built for Edson Lumajen Azuelo (Mr. E), owner of eventguru - E.L.A. Wedding & Event Decors.
+## Quick start
 
----
-
-## 🚀 Quick Start
-
-### Prerequisites
-- Node.js 20+ and npm 10+
-- Git (optional)
-
-### Installation & First Run
+Requirements: Node.js 20+ and npm 10+.
 
 ```bash
-# 1. Install dependencies
 npm install
-
-# 2. Run database migrations
-npx prisma migrate dev
-
-# 3. Seed initial data
+cp .env.example .env       # Windows: copy .env.example .env
+npx prisma migrate deploy
 npm run seed
-
-# 4. Start development server
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+Open `http://localhost:3000`. Fill in the local `.env` values before starting; never commit that file. Temporary login passwords are documented as placeholders in `.env.example` and must be changed at first login. No real account password is stored in this README.
 
----
+## Roles
 
-## 🔐 Test Accounts
+- **MASTER_ADMIN** — Mr. E's full administration portal: packages, bookings, agreed totals, payments, receipts, reports, clients, preparation, inventory, settings, ratings, chat, and sub-admin management.
+- **SUB_ADMIN** — a limited event-schedule and notification view for coordination staff. It is not an owner-equivalent role.
+- **CLIENT** — package and custom-plan requests, availability, booking status, cancellation agreement, payments, receipts, chat, schedule, notifications, profile, and ratings.
 
-### Owner Account (Mr. E)
-- **Email**: `e.eventguru@gmail.com`
-- **Password**: `EventGuru2024!`
-- **Role**: Full administrative access
-- **First Login**: You will be prompted to change the temporary password
+Role checks are enforced by the middleware and API handlers; hiding a link is not treated as authorization.
 
-### Sample Client Accounts
-- **Email**: `client1@example.com` | **Password**: `Client123!`
-- **Email**: `client2@example.com` | **Password**: `Client123!`
-- **Email**: `client3@example.com` | **Password**: `Client123!`
+## Core workflow
 
----
+1. A client registers and checks the availability calendar.
+2. The client accepts the cancellation agreement and submits either a package request or a custom plan.
+3. Pending requests do not reserve a date. Mr. E approves one event per date; competing requests are marked unavailable and notified.
+4. Mr. E discusses details in chat and sets the booking's **agreed total**. Package prices are not calculated for the client.
+5. The client submits a payment and proof. Mr. E confirms or rejects it; confirmed payments update the balance and issue receipts.
+6. Booking edits create change-log entries and client notifications. Preparation, schedule, completion, and ratings continue from the same booking.
 
-## 📦 Packages & Pricing
+## Business rules
 
-### Four All-Inclusive Tiers (100 guests base)
+- **One approved event per day.** Owner-blocked dates and past dates cannot be booked.
+- Package and add-on prices are hidden by default. The Settings switch **“Show package prices”** defaults to OFF; public pages contain no hard-coded package prices.
+- A booking total is `null` until Mr. E sets the agreed total. It is not derived from a package or add-on estimate.
+- Clients must accept the cancellation agreement before requesting an event.
+- Cancelling a pending request is free. Cancelling an approved event uses the editable cancellation compensation in Settings (default **2000**) unless Mr. E waives it with a reason.
+- Payments require an approved booking and an agreed total. Pending and confirmed payments count toward overpayment prevention.
+- Receipts, ratings, notifications, chat, and sub-admin alerts remain attached to their related account or booking.
 
-1. **Blooms** (Civil Wedding) - ₱105,000
-2. **Sparkle** (Church Wedding) - ₱160,000
-3. **Radiance** (Church Wedding) - ₱195,000
-4. **Brilliance** (Church Wedding) - ₱305,000
-   - Full church floral décor, 3-layer cake, photo/video, LED wall, perfume bar, bridal car, gown/suit entourage, 5 coordinators, and more!
+## Included modules
 
-### Add-On Services
-- Floral Arrangement: ₱5,000
-- Professional Photographer: ₱8,000
-- Master of Ceremonies: ₱3,000
-- Sound System & DJ: ₱6,000
-- Professional Lighting: ₱4,000
-- Videography Service: ₱7,000
+- Public home, packages, gallery, about, contact, login, and registration
+- Package and fully custom event requests with reference photos
+- Availability calendar and owner-blocked dates
+- Booking approval/rejection, detail editing, status timeline, cancellation, and completion
+- GCash, bank-transfer, and cash-on-visit payment submissions
+- Payment confirmation, receipts, and balance tracking
+- Booking chat and notifications
+- Client ratings with owner replies and homepage visibility controls
+- Master-admin reports, client directory, preparation tasks, inventory, and expenses
+- Sub-admin event views, in-app alerts, and email-outbox support
+- Owner-managed sub-admin accounts and settings
 
----
+## Useful commands
 
-## 🎯 Core Features
-
-### Client Portal
-- **Browse & Customize Packages**: Adjust guest count, select add-ons, see live price estimate
-- **Submit Booking Requests**: Choose date, venue, theme, notes
-- **6-Step Status Timeline**: Request Sent → Approved → Down Payment → Preparation → Event Day → Completed
-- **Payment Submission**: GCash, Bank Transfer, or Cash on Visit with reference tracking
-- **Change History Log**: Track all event detail updates made by Mr. E
-- **Real-time Notifications**: Get notified when Mr. E approves bookings or updates details
-- **Event Schedule Calendar**: View your upcoming events
-
-### Owner Administration Panel (Mr. E)
-- **Dashboard Overview**: Pending approvals, unpaid balances, next 5 events, monthly sales
-- **Booking Management**: Approve/reject requests, edit event details (auto-creates change log + notification)
-- **Payment Confirmation**: Verify GCash/bank transfers submitted by clients
-- **Event Calendar**: Month view + list view of all scheduled events
-- **Reports**: Booking, Event Schedule, Payment, Status reports with date filters and CSV export
-- **Client Directory**: Searchable list with booking history
-- **Preparation Checklists**: Tasks per event (assigned person, due date, done checkbox)
-- **Inventory & Expenses**: Track materials, quantities reserved, event expenses
-- **System Settings**: Max events per day (default: 2), Down payment % (default: 30%)
-
----
-
-## 🛡️ Business Rules & Validations
-
-### Booking Workflow
-1. Client registers → browses packages → customizes → submits booking
-2. System checks: date conflict (max 2 events/day), duplicate email/phone
-3. Owner approves → client pays 30% down payment → owner confirms
-4. Owner can edit details anytime → creates change log → client notified
-5. Timeline advances through 6 steps to completion
-
-### Payment Rules
-- Down payment: 30% of total (adjustable in settings)
-- Client cannot overpay remaining balance
-- Payments pending verification until owner confirms
-- Balance updates automatically on confirmation
-
-### Schedule Conflicts
-- Maximum 2 events per day (adjustable in settings)
-- Booking submission blocked if date is full
-- Owner can override via settings
-
-### Security
-- Role-based access control (OWNER vs CLIENT)
-- Secure session cookies with HMAC-SHA256 signing
-- Server-side validation on all forms
-- Unique email and phone constraints
-
----
-
-## 🎨 Design System
-
-### Color Palette
-- **Background**: `#FAF7F2` (Warm linen)
-- **Teal**: `#5FB8C4` (light) / `#2F7F8A` (deep) - Primary brand color from logo
-- **Sage Green**: `#8FB596` (light) / `#5F8A66` (deep) - Secondary from logo
-- **Coral**: `#D9776B` - Reserved for actions requiring attention (<5% screen usage)
-- **Text**: `#2E3A3B` (charcoal) / `#6B7778` (secondary)
-
-### Typography
-- **Headings**: Cormorant Garamond (serif) - elegant, wedding-appropriate
-- **Body & UI**: Nunito (rounded sans) - friendly, approachable like Mr. E
-
-### Accessibility
-- WCAG AA compliant contrast ratios
-- Keyboard navigation support
-- Focus rings on interactive elements
-- `prefers-reduced-motion` respected
-
-### Responsive Design
-- Mobile-first (360px → 4K displays)
-- Sticky navigation
-- Touch-friendly buttons
-- Collapsible mobile menu
-
----
-
-## 📁 Project Structure
-
-```
-eventguru/
-├── app/
-│   ├── page.tsx                          # Home page (hero, features, CTA)
-│   ├── login/page.tsx                    # Login
-│   ├── register/page.tsx                 # Client registration
-│   ├── packages/
-│   │   ├── page.tsx                      # Browse all packages
-│   │   └── [id]/page.tsx                 # Customize & book package
-│   ├── client/
-│   │   ├── dashboard/page.tsx            # Client dashboard
-│   │   ├── bookings/
-│   │   │   ├── page.tsx                  # List bookings
-│   │   │   └── [id]/page.tsx             # Booking detail + timeline + payments
-│   │   ├── payment/[bookingId]/page.tsx  # Submit payment
-│   │   └── schedule/page.tsx             # My events calendar
-│   ├── owner/
-│   │   ├── dashboard/page.tsx            # Owner dashboard (pending items, sales)
-│   │   ├── bookings/page.tsx             # Manage all bookings
-│   │   ├── payments/page.tsx             # Confirm payments
-│   │   ├── calendar/page.tsx             # Event calendar
-│   │   ├── reports/page.tsx              # Financial & operational reports
-│   │   ├── clients/page.tsx              # Client directory
-│   │   ├── preparation/page.tsx          # Checklists per event
-│   │   ├── inventory/page.tsx            # Materials & expenses
-│   │   └── settings/page.tsx             # System settings
-│   └── api/
-│       ├── auth/                         # register, login, logout, me
-│       ├── packages/                     # GET packages
-│       ├── add-ons/                      # GET add-ons
-│       ├── bookings/                     # POST create, GET list
-│       │   └── [id]/
-│       │       ├── approve/              # POST approve booking
-│       │       ├── reject/               # POST reject booking
-│       │       └── update/               # PATCH update details
-│       ├── payments/                     # POST submit payment
-│       │   └── [id]/
-│       │       ├── confirm/              # POST confirm payment
-│       │       └── reject/               # POST reject payment
-│       └── owner/dashboard/              # GET owner stats
-├── components/
-│   ├── Navbar.tsx                        # Responsive nav with role-aware links
-│   ├── Footer.tsx                        # Footer with business info + logo
-│   └── StatusTimeline.tsx                # 6-step booking progress timeline
-├── lib/
-│   ├── prisma.ts                         # Prisma client singleton
-│   ├── session.ts                        # Secure session management
-│   └── utils.ts                          # Formatting utilities
-├── prisma/
-│   ├── schema.prisma                     # Database schema (11 tables)
-│   └── seed.ts                           # Initial data (owner, packages, clients, bookings)
-├── public/
-│   └── logo.png                          # Official eventguru logo (untouched)
-├── PLAN.md                               # Build plan & phases
-├── DESIGN.md                             # Design rationale & principles
-└── README.md                             # This file
+```bash
+npm run dev          # development server
+npm run build        # production build and type check
+npm run lint         # ESLint
+npm test             # isolated API tests (test SQLite database only)
+npm run test:visual  # isolated Playwright/axe checks and screenshots
+npm run seed         # add the deterministic demo records without deleting data
+npm run migrate      # apply/create a local Prisma migration during development
+npm run migrate:deploy # apply committed migrations on a fresh/deployed database
+npm run migrate-uploads # move legacy public uploads to authorized private files
 ```
 
----
+`npm run seed` is additive and non-destructive: fixed demo IDs prevent duplicates, while existing records, credentials, and settings are preserved. See `DEMO.md` for accounts, the fixed timeline, and a complete walkthrough. Use a new empty database for a pristine demonstration; do not reset the development database.
 
-## 🗄️ Database Schema
+## Project map
 
-### 11 Tables (SQLite)
-1. **User** - Accounts (OWNER, CLIENT)
-2. **EventPackage** - 4 signature packages
-3. **AddOn** - Optional services
-4. **Booking** - Event requests & approvals
-5. **BookingAddOn** - Junction (booking ↔ add-ons)
-6. **Payment** - Payment submissions & confirmations
-7. **BookingChangeLog** - Audit trail (who, when, what changed)
-8. **Notification** - In-app alerts for clients
-9. **PreparationTask** - Per-event checklists
-10. **InventoryItem** - Materials tracking
-11. **Setting** - System configuration (max events/day, down payment %)
-
----
-
-## 🔧 Configuration
-
-### Environment Variables (`.env`)
-```env
-DATABASE_URL="file:./prisma/dev.db"
-NEXTAUTH_SECRET="eventguru-secure-secret-key-2026-11-12"
-NEXTAUTH_URL="http://localhost:3000"
-OWNER_TEMP_PASSWORD="EventGuru2024!"
+```text
+app/                 Next.js pages and API route handlers
+components/          Shared portal, booking, calendar, chat, and report UI
+lib/                 Sessions, Prisma, settings, uploads, mail, and helpers
+prisma/schema.prisma Three roles and 20 data models
+prisma/migrations/   Versioned SQLite migrations
+prisma/seed.ts       Demonstration data
+public/              Public brand and gallery assets
+PLAN.md              Current implementation plan and verification checklist
+DESIGN.md            Visual system and accessibility rules
+DEMO.md              Deterministic demo accounts and guided workflows
+EMAIL.md             SMTP delivery and local outbox behavior
+tests/               Isolated Vitest API suites
+scripts/visual-check.mjs Isolated responsive and accessibility browser audit
+screenshots/         Generated visual verification screenshots and report
 ```
 
-### System Settings (Editable via Owner Panel)
-- **MAX_EVENTS_PER_DAY**: Default `2`
-- **DOWN_PAYMENT_PERCENTAGE**: Default `30` (30%)
+## Configuration and privacy
 
----
+Copy `.env.example` to `.env` and provide the database URL, session secret, application URL, and temporary account passwords. Optional SMTP configuration is documented in `EMAIL.md` when email delivery is enabled.
 
-## 📞 Business Contact Information
+Payment proofs, chat photos, and custom-plan reference photos are private user data. They are stored in `private-uploads/` and served through `/api/files/<kind>/<filename>` only to Mr. E or the owning client; sub-admins and anonymous visitors cannot open them. Package and gallery imagery remains public. Run `npm run migrate-uploads` once after upgrading an existing installation to move legacy files and rewrite their database URLs.
 
-**eventguru - E.L.A. Wedding & Event Decors**  
-Owner: Edson Lumajen Azuelo (Mr. E)  
-Address: 715 B.S. Aquino Dr., Brgy. Villamonte, Bacolod City, Negros Occidental, Philippines  
-Phone: 0977 186 2707  
-Email: e.eventguru@gmail.com  
-Facebook: "Mr. E - The EventGuru Coordinator & Stylist"
+## Design
 
----
+The interface uses warm linen (`#FAF7F2`), teal, sage, charcoal, Cormorant Garamond headings, and Nunito body text. Coral is reserved for items requiring action. Motion is subtle and respects `prefers-reduced-motion`; layouts target 360px, 768px, and 1280px and wider.
 
-## 🧪 Testing the Complete Flow
+## Contact
 
-Run this end-to-end test:
-
-1. **Register as client** → Browse packages → Customize Brilliance package → Submit booking for future date
-2. **Login as owner** (e.eventguru@gmail.com) → Dashboard shows 1 pending approval
-3. **Approve booking** → Client receives notification
-4. **Login as client** → Dashboard shows approved booking → Click "Make Payment"
-5. **Submit down payment** (30% via GCash with reference) → Owner receives pending payment
-6. **Login as owner** → Confirm payment → Client's balance updates
-7. **Edit event details** (change venue) → Client receives change notification
-8. **Both check calendar** → Event appears on schedule
-9. **Owner generates all 4 reports** → Export one as CSV
-
----
-
-## 🚢 Deployment Checklist
-
-Before deploying to production:
-
-1. [ ] Change `NEXTAUTH_SECRET` to a secure random string (`openssl rand -base64 32`)
-2. [ ] Change `OWNER_TEMP_PASSWORD` to a strong password
-3. [ ] Force owner to change password on first login (already implemented)
-4. [ ] Update `.env` with production database URL
-5. [ ] Run `npx prisma migrate deploy` on production
-6. [ ] Set up automatic backups for SQLite database
-7. [ ] Configure HTTPS/SSL certificates
-8. [ ] Test all forms at 360px, 768px, 1280px widths
-9. [ ] Review and update placeholder package inclusions
-10. [ ] Replace placeholder add-on prices with real pricing
-11. [ ] Add real gallery images to `/public/gallery/`
-12. [ ] Test payment workflow with real GCash/bank accounts
-
----
-
-## 📄 License
-
-Proprietary software built for eventguru - E.L.A. Wedding & Event Decors.  
-© 2026 Edson Lumajen Azuelo. All rights reserved.
-
----
-
-## 💡 Support
-
-For technical support or feature requests, contact the development team.  
-For event booking inquiries, contact Mr. E directly at 0977 186 2707 or e.eventguru@gmail.com.
+eventguru — E.L.A. Wedding & Event Decors  
+Bacolod City, Negros Occidental, Philippines  
+0977 186 2707 · e.eventguru@gmail.com

@@ -1,90 +1,129 @@
 import { NextResponse } from 'next/server'
+import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { requireMasterAdmin } from '@/lib/session'
 import { jsonError, serverError } from '@/lib/api'
 import { parseTimeline } from '@/lib/bookings'
 import { getSettings } from '@/lib/settings'
+import { formatPeso, moneyAtLeast, moneyExceeds, percentageOf, subtractMoney, sumMoney } from '@/lib/money'
+
+class PaymentConfirmationError extends Error {
+  constructor(public code: 'PAYMENT_STATE' | 'QUOTE_REQUIRED' | 'OVERPAYMENT' | 'RECEIPT_CONFLICT') {
+    super(code)
+  }
+}
+
+function isUniqueConstraint(error: unknown) {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002'
+}
+
+async function createReceipt(
+  tx: Prisma.TransactionClient,
+  data: Omit<Prisma.ReceiptUncheckedCreateInput, 'receiptNumber'>,
+) {
+  const year = new Intl.DateTimeFormat('en', { timeZone: 'Asia/Manila', year: 'numeric' }).format(new Date())
+  const prefix = `EG-${year}-`
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const lastReceipt = await tx.receipt.findFirst({
+      where: { receiptNumber: { startsWith: prefix } },
+      orderBy: { receiptNumber: 'desc' },
+      select: { receiptNumber: true },
+    })
+    const sequence = lastReceipt ? Number(lastReceipt.receiptNumber.slice(-4)) + 1 : 1
+    try {
+      return await tx.receipt.create({
+        data: { ...data, receiptNumber: `${prefix}${String(sequence).padStart(4, '0')}` },
+      })
+    } catch (error) {
+      if (!isUniqueConstraint(error)) throw error
+    }
+  }
+  throw new PaymentConfirmationError('RECEIPT_CONFLICT')
+}
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const user = await requireMasterAdmin()
     const { id } = await params
-    const payment = await prisma.payment.findUnique({
-      where: { id },
-      include: { booking: { include: { package: true, client: true } } },
-    })
+    const payment = await prisma.payment.findUnique({ where: { id }, select: { status: true } })
     if (!payment) return jsonError('Payment not found', 404)
-    if (payment.status !== 'PENDING_CONFIRMATION') return jsonError('Only pending payments can be confirmed', 400)
+    if (payment.status !== 'PENDING_CONFIRMATION') return jsonError('Payment was already processed', 409)
 
     const settings = await getSettings()
     const result = await prisma.$transaction(async (tx) => {
-      const updatedPayment = await tx.payment.update({ where: { id }, data: { status: 'CONFIRMED' } })
-      const confirmed = await tx.payment.aggregate({
-        where: { bookingId: payment.bookingId, kind: payment.kind, status: 'CONFIRMED' },
-        _sum: { amount: true },
+      // Claim the pending payment before calculating totals or issuing its receipt.
+      const claimed = await tx.payment.updateMany({
+        where: { id, status: 'PENDING_CONFIRMATION' },
+        data: { status: 'CONFIRMED' },
       })
-      const newAmountPaid = confirmed._sum.amount || 0
-      let remainingBalance = 0
-      let timeline = parseTimeline(payment.booking.statusTimeline)
+      if (claimed.count !== 1) throw new PaymentConfirmationError('PAYMENT_STATE')
 
-      if (payment.kind === 'BOOKING') {
-        if (payment.booking.totalPrice === null) throw new Error('QUOTE_REQUIRED')
-        const freshTotal = await tx.payment.aggregate({
-          where: { bookingId: payment.bookingId, kind: 'BOOKING', status: 'CONFIRMED' },
-          _sum: { amount: true },
-        })
-        if ((freshTotal._sum.amount || 0) > payment.booking.totalPrice!) throw new Error('OVERPAYMENT')
-        remainingBalance = payment.booking.totalPrice! - newAmountPaid
-        const required = payment.booking.downPaymentAmount ?? payment.booking.totalPrice! * settings.downPaymentPercentage / 100
-        if (newAmountPaid >= required && !timeline.downPaymentConfirmed) timeline.downPaymentConfirmed = new Date().toISOString()
+      const updatedPayment = await tx.payment.findUniqueOrThrow({
+        where: { id },
+        include: { booking: { include: { package: true, client: true } } },
+      })
+      const confirmed = await tx.payment.findMany({
+        where: { bookingId: updatedPayment.bookingId, kind: updatedPayment.kind, status: 'CONFIRMED' },
+        select: { amount: true },
+      })
+      const newAmountPaid = sumMoney(confirmed.map((item) => item.amount))
+      let remainingBalance = 0
+      const timeline = parseTimeline(updatedPayment.booking.statusTimeline)
+
+      if (updatedPayment.kind === 'BOOKING') {
+        const totalPrice = updatedPayment.booking.totalPrice
+        if (totalPrice === null) throw new PaymentConfirmationError('QUOTE_REQUIRED')
+        if (moneyExceeds(newAmountPaid, totalPrice)) throw new PaymentConfirmationError('OVERPAYMENT')
+        remainingBalance = subtractMoney(totalPrice, newAmountPaid)
+        const required = updatedPayment.booking.downPaymentAmount ?? percentageOf(totalPrice, settings.downPaymentPercentage)
+        if (moneyAtLeast(newAmountPaid, required) && !timeline.downPaymentConfirmed) {
+          timeline.downPaymentConfirmed = new Date().toISOString()
+        }
         await tx.booking.update({
-          where: { id: payment.bookingId },
+          where: { id: updatedPayment.bookingId },
           data: { amountPaid: newAmountPaid, remainingBalance, statusTimeline: JSON.stringify(timeline) },
         })
       } else {
-        remainingBalance = Math.max(0, (payment.booking.cancellationFee || 0) - newAmountPaid)
+        remainingBalance = Math.max(0, subtractMoney(updatedPayment.booking.cancellationFee || 0, newAmountPaid))
       }
 
-      const year = new Intl.DateTimeFormat('en', { timeZone: 'Asia/Manila', year: 'numeric' }).format(new Date())
-      const prefix = `EG-${year}-`
-      const lastReceipt = await tx.receipt.findFirst({ where: { receiptNumber: { startsWith: prefix } }, orderBy: { receiptNumber: 'desc' } })
-      const sequence = lastReceipt ? Number(lastReceipt.receiptNumber.slice(-4)) + 1 : 1
-      const receipt = await tx.receipt.create({
-        data: {
-          paymentId: id,
-          bookingId: payment.bookingId,
-          receiptNumber: `${prefix}${String(sequence).padStart(4, '0')}`,
-          amount: payment.amount,
-          remainingBalance,
-          issuedBy: user.id,
-        },
+      const receipt = await createReceipt(tx, {
+        paymentId: id,
+        bookingId: updatedPayment.bookingId,
+        amount: updatedPayment.amount,
+        remainingBalance,
+        issuedBy: user.id,
       })
       await tx.notification.create({
         data: {
-          userId: payment.booking.clientId,
+          userId: updatedPayment.booking.clientId,
           type: 'PAYMENT_CONFIRMED',
           title: 'Payment confirmed — receipt ready',
-          message: `PHP ${payment.amount.toLocaleString()} confirmed. Remaining balance: PHP ${remainingBalance.toLocaleString()}. Receipt ${receipt.receiptNumber} is ready.`,
+          message: `PHP ${formatPeso(updatedPayment.amount)} confirmed. Remaining balance: PHP ${formatPeso(remainingBalance)}. Receipt ${receipt.receiptNumber} is ready.`,
           referenceId: receipt.id,
           referenceType: 'receipt',
         },
       })
       await tx.bookingChangeLog.create({
         data: {
-          bookingId: payment.bookingId,
+          bookingId: updatedPayment.bookingId,
           userId: user.id,
-          fieldName: payment.kind === 'BOOKING' ? 'amountPaid' : 'cancellationFeePayment',
-          oldValue: String(payment.booking.amountPaid),
+          fieldName: updatedPayment.kind === 'BOOKING' ? 'amountPaid' : 'cancellationFeePayment',
+          oldValue: String(updatedPayment.booking.amountPaid),
           newValue: String(newAmountPaid),
-          changeDescription: `${payment.kind === 'BOOKING' ? 'Payment' : 'Cancellation compensation'} of PHP ${payment.amount.toLocaleString()} confirmed; receipt ${receipt.receiptNumber}`,
+          changeDescription: `${updatedPayment.kind === 'BOOKING' ? 'Payment' : 'Cancellation compensation'} of PHP ${formatPeso(updatedPayment.amount)} confirmed; receipt ${receipt.receiptNumber}`,
         },
       })
       return { payment: updatedPayment, receipt, newAmountPaid, remainingBalance }
     })
     return NextResponse.json(result)
   } catch (error) {
-    if (error instanceof Error && error.message === 'QUOTE_REQUIRED') return jsonError('Set the agreed total before confirming payment', 400)
-    if (error instanceof Error && error.message === 'OVERPAYMENT') return jsonError('Confirming this payment would exceed the agreed total', 409)
+    if (error instanceof PaymentConfirmationError) {
+      if (error.code === 'QUOTE_REQUIRED') return jsonError('Set the agreed total before confirming payment', 400)
+      if (error.code === 'OVERPAYMENT') return jsonError('Confirming this payment would exceed the agreed total', 409)
+      if (error.code === 'PAYMENT_STATE') return jsonError('Payment was already processed', 409)
+      return jsonError('Receipt number conflict; please retry confirmation', 409)
+    }
     return serverError(error, 'Failed to confirm payment')
   }
 }

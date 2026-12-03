@@ -11,13 +11,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!String(reason || '').trim()) return jsonError('Rejection reason is required', 400)
     const booking = await prisma.booking.findUnique({ where: { id } })
     if (!booking) return jsonError('Booking not found', 404)
-    if (booking.status !== 'PENDING') return jsonError('Only pending bookings can be rejected', 400)
+    if (booking.status !== 'PENDING') return jsonError('Booking was already processed', 409)
 
     const updated = await prisma.$transaction(async (tx) => {
-      const result = await tx.booking.update({
-        where: { id },
+      const claimed = await tx.booking.updateMany({
+        where: { id, status: 'PENDING' },
         data: { status: 'REJECTED', rejectionReason: String(reason).trim() },
       })
+      if (claimed.count !== 1) throw new Error('STATE_CONFLICT')
+      const result = await tx.booking.findUniqueOrThrow({ where: { id } })
       await tx.notification.create({
         data: {
           userId: booking.clientId,
@@ -42,6 +44,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     })
     return NextResponse.json({ booking: updated })
   } catch (error) {
+    if (error instanceof Error && error.message === 'STATE_CONFLICT') return jsonError('Booking was already processed', 409)
     return serverError(error, 'Failed to reject booking')
   }
 }

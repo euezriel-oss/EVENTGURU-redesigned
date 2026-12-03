@@ -1,22 +1,39 @@
-import type { Metadata } from 'next'
-import { Cormorant_Garamond, Nunito } from 'next/font/google'
+import type { Metadata, Viewport } from 'next'
+import { Playfair_Display, Source_Sans_3 } from 'next/font/google'
 import './globals.css'
 
-const cormorant = Cormorant_Garamond({
+const playfair = Playfair_Display({
   subsets: ['latin'],
-  weight: ['400', '600', '700'],
-  variable: '--font-cormorant',
+  variable: '--font-display',
+  display: 'swap',
+  weight: ['400', '500', '600', '700'],
 })
 
-const nunito = Nunito({
+const sourceSans = Source_Sans_3({
   subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-nunito',
+  variable: '--font-sans',
+  display: 'swap',
+  weight: ['300', '400', '500', '600', '700'],
 })
 
 export const metadata: Metadata = {
-  title: 'eventguru - E.L.A. Wedding & Event Decors',
-  description: 'Premium wedding and event coordination services in Bacolod City',
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'),
+  title: {
+    default: 'eventguru | E.L.A. Wedding & Event Decors',
+    template: '%s | eventguru',
+  },
+  description: 'Wedding and event coordination and styling with Mr. E in Bacolod City.',
+  openGraph: {
+    siteName: 'eventguru',
+    locale: 'en_PH',
+    type: 'website',
+    images: ['/images/gallery/long-banquet-table-tall-florals-candelabra.jpg'],
+  },
+}
+
+export const viewport: Viewport = {
+  themeColor: '#FAF7F2',
+  colorScheme: 'light',
 }
 
 export default function RootLayout({
@@ -25,8 +42,8 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en">
-      <body className={`${cormorant.variable} ${nunito.variable} bg-background text-charcoal`}>
+    <html lang="en" className={`${playfair.variable} ${sourceSans.variable}`}>
+      <body className="bg-background text-[#1B1B1F]">
         {children}
       </body>
     </html>

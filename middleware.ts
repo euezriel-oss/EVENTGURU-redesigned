@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { dashboardFor } from '@/lib/routes'
 
 const COOKIE_NAME = 'eventguru_session'
 
@@ -42,13 +43,6 @@ async function verifyToken(token: string): Promise<SessionPayload | null> {
   } catch {
     return null
   }
-}
-
-function dashboardFor(role?: string): string {
-  if (role === 'MASTER_ADMIN') return '/owner/dashboard'
-  if (role === 'SUB_ADMIN') return '/sub-admin/dashboard'
-  if (role === 'CLIENT') return '/client/dashboard'
-  return '/login'
 }
 
 export async function middleware(request: NextRequest) {

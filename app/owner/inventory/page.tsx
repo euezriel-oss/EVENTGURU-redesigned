@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from 'react'
 import { Navbar } from '@/components/Navbar'
 import { Footer } from '@/components/Footer'
+import { useFeedback } from '@/components/FeedbackProvider'
+import { Dialog } from '@/components/Dialog'
 import {
   Package,
   Plus,
@@ -12,7 +14,6 @@ import {
   Calculator,
   Loader,
   Save,
-  X,
   Shield,
   AlertCircle,
   ChevronDown,
@@ -65,6 +66,7 @@ interface BookingWithExpenses {
 }
 
 export default function OwnerInventoryPage() {
+  const { toast, confirm: askConfirmation } = useFeedback()
   const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([])
   const [bookings, setBookings] = useState<BookingWithExpenses[]>([])
   const [loading, setLoading] = useState(true)
@@ -150,13 +152,14 @@ export default function OwnerInventoryPage() {
   const handleSubmitItem = async () => {
     setSubmitting(true)
     try {
+      let response: Response
       if (itemType === 'inventory') {
         if (!name.trim()) {
-          alert('Item name is required')
+          toast('Item name is required.', 'error')
           return
         }
         if (editingItem) {
-          await fetch('/api/owner/inventory', {
+          response = await fetch('/api/owner/inventory', {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -168,7 +171,7 @@ export default function OwnerInventoryPage() {
             }),
           })
         } else {
-          await fetch('/api/owner/inventory', {
+          response = await fetch('/api/owner/inventory', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -180,11 +183,11 @@ export default function OwnerInventoryPage() {
         }
       } else {
         if (!description.trim() || amount <= 0 || !selectedBookingId) {
-          alert('All fields are required')
+          toast('All fields are required.', 'error')
           return
         }
         if (editingItem) {
-          await fetch('/api/owner/inventory', {
+          response = await fetch('/api/owner/inventory', {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -195,7 +198,7 @@ export default function OwnerInventoryPage() {
             }),
           })
         } else {
-          await fetch('/api/owner/inventory', {
+          response = await fetch('/api/owner/inventory', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -207,24 +210,35 @@ export default function OwnerInventoryPage() {
           })
         }
       }
+      const data: { error?: string } | null = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(data?.error || 'Could not save this item.')
       handleCloseModal()
-      fetchInventoryData()
+      toast(editingItem ? 'Changes saved.' : itemType === 'inventory' ? 'Inventory item added.' : 'Expense added.')
+      await fetchInventoryData()
     } catch (err) {
-      alert('Error saving item')
+      toast(err instanceof Error ? err.message : 'Error saving item.', 'error')
     } finally {
       setSubmitting(false)
     }
   }
 
   const handleDeleteItem = async (id: string, type: 'inventory' | 'expense') => {
-    if (!confirm(`Delete this ${type === 'inventory' ? 'inventory item' : 'expense'}?`)) return
+    if (!(await askConfirmation({
+      title: type === 'inventory' ? 'Delete this inventory item?' : 'Delete this expense?',
+      description: 'This removes it from your records. This action cannot be undone.',
+      confirmLabel: 'Delete',
+      destructive: true,
+    }))) return
     try {
-      await fetch(`/api/owner/inventory?type=${type}&id=${id}`, {
+      const res = await fetch(`/api/owner/inventory?type=${type}&id=${id}`, {
         method: 'DELETE',
       })
-      fetchInventoryData()
+      const data: { error?: string } | null = await res.json().catch(() => null)
+      if (!res.ok) throw new Error(data?.error || 'Could not delete this item.')
+      toast(type === 'inventory' ? 'Inventory item deleted.' : 'Expense deleted.')
+      await fetchInventoryData()
     } catch (err) {
-      alert('Error deleting item')
+      toast(err instanceof Error ? err.message : 'Error deleting item.', 'error')
     }
   }
 
@@ -257,7 +271,7 @@ export default function OwnerInventoryPage() {
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      <Navbar user={{ email: 'e.eventguru@gmail.com', role: 'MASTER_ADMIN', firstName: 'Edson', lastName: 'Azuelo' }} />
+      <Navbar />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 flex-1 w-full space-y-6">
         {/* Header */}
@@ -537,7 +551,7 @@ export default function OwnerInventoryPage() {
                       {expandedBookingId === booking.id && (
                         <div className="border-t border-gray-100 bg-background/30 p-4 sm:p-6">
                           {booking.expenses.length === 0 ? (
-                            <p className="text-center text-text-secondary py-4">No expenses recorded yet. Click "Add Expense" to start.</p>
+                            <p className="text-center text-text-secondary py-4">No expenses recorded yet. Click &quot;Add Expense&quot; to start.</p>
                           ) : (
                             <div className="space-y-2">
                               {booking.expenses.map((expense) => (
@@ -606,29 +620,20 @@ export default function OwnerInventoryPage() {
         )}
       </main>
 
-      {/* Modal */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-charcoal/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95">
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-              <h3 className="font-serif text-xl font-bold text-charcoal">
-                {editingItem ? 'Edit' : 'Add'} {itemType === 'inventory' ? 'Inventory Item' : 'Expense'}
-              </h3>
-              <button
-                onClick={handleCloseModal}
-                className="text-charcoal/40 hover:text-charcoal"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {itemType === 'inventory' ? (
+      <Dialog
+        open={modalOpen}
+        onClose={handleCloseModal}
+        title={`${editingItem ? 'Edit' : 'Add'} ${itemType === 'inventory' ? 'Inventory Item' : 'Expense'}`}
+      >
+        <div className="space-y-4">
+          {itemType === 'inventory' ? (
               <div className="space-y-4">
                 <div>
-                  <label className="block text-xs font-semibold text-charcoal mb-1">
+                  <label htmlFor="inventory-item-name" className="block text-xs font-semibold text-charcoal mb-1">
                     Item Name *
                   </label>
                   <input
+                    id="inventory-item-name"
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
@@ -638,10 +643,11 @@ export default function OwnerInventoryPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-semibold text-charcoal mb-1">
+                    <label htmlFor="inventory-quantity-available" className="block text-xs font-semibold text-charcoal mb-1">
                       Quantity Available *
                     </label>
                     <input
+                      id="inventory-quantity-available"
                       type="number"
                       value={quantityAvailable}
                       onChange={(e) => setQuantityAvailable(parseInt(e.target.value) || 0)}
@@ -650,10 +656,11 @@ export default function OwnerInventoryPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-charcoal mb-1">
+                    <label htmlFor="inventory-quantity-reserved" className="block text-xs font-semibold text-charcoal mb-1">
                       Quantity Reserved
                     </label>
                     <input
+                      id="inventory-quantity-reserved"
                       type="number"
                       value={quantityReserved}
                       onChange={(e) => setQuantityReserved(parseInt(e.target.value) || 0)}
@@ -666,10 +673,11 @@ export default function OwnerInventoryPage() {
             ) : (
               <div className="space-y-4">
                 <div>
-                  <label className="block text-xs font-semibold text-charcoal mb-1">
+                  <label htmlFor="expense-event" className="block text-xs font-semibold text-charcoal mb-1">
                     Event *
                   </label>
                   <select
+                    id="expense-event"
                     value={selectedBookingId || ''}
                     onChange={(e) => setSelectedBookingId(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl border border-teal/20 text-sm focus:outline-none focus:ring-2 focus:ring-teal bg-white"
@@ -685,10 +693,11 @@ export default function OwnerInventoryPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-charcoal mb-1">
+                  <label htmlFor="expense-description" className="block text-xs font-semibold text-charcoal mb-1">
                     Description *
                   </label>
                   <input
+                    id="expense-description"
                     type="text"
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
@@ -697,10 +706,11 @@ export default function OwnerInventoryPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-charcoal mb-1">
+                  <label htmlFor="expense-amount" className="block text-xs font-semibold text-charcoal mb-1">
                     Amount (PHP) *
                   </label>
                   <input
+                    id="expense-amount"
                     type="number"
                     value={amount}
                     onChange={(e) => setAmount(parseFloat(e.target.value) || 0)}
@@ -712,26 +722,25 @@ export default function OwnerInventoryPage() {
               </div>
             )}
 
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={handleCloseModal}
-                className="px-4 py-2 rounded-xl border border-gray-200 text-xs font-semibold text-charcoal hover:bg-gray-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleSubmitItem}
-                disabled={submitting}
-                className="px-4 py-2 rounded-xl bg-teal hover:bg-teal/90 text-white text-xs font-semibold disabled:opacity-50 shadow-soft"
-              >
-                {submitting ? 'Saving...' : editingItem ? 'Update' : 'Add'}
-              </button>
-            </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={handleCloseModal}
+              className="min-h-11 rounded-xl border border-gray-200 px-4 py-2 text-xs font-semibold text-charcoal hover:bg-gray-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleSubmitItem}
+              disabled={submitting}
+              className="min-h-11 rounded-xl bg-teal px-4 py-2 text-xs font-semibold text-white shadow-soft hover:bg-teal/90 disabled:opacity-50"
+            >
+              {submitting ? 'Saving...' : editingItem ? 'Update' : 'Add'}
+            </button>
           </div>
         </div>
-      )}
+      </Dialog>
 
       <Footer />
     </div>

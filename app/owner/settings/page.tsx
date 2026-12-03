@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Navbar } from '@/components/Navbar'
 import { Footer } from '@/components/Footer'
+import { useFeedback } from '@/components/FeedbackProvider'
 import {
   Settings,
   Shield,
@@ -34,29 +35,27 @@ interface Setting {
   options?: { value: string; label: string }[]
 }
 
+type SettingValue = string | boolean | number
+
 export default function OwnerSettingsPage() {
+  const { toast } = useFeedback()
   const [settings, setSettings] = useState<Setting[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const [user, setUser] = useState<{ firstName: string; email: string } | null>(null)
   const [editing, setEditing] = useState(false)
-  const [formValues, setFormValues] = useState<Record<string, any>>({})
+  const [formValues, setFormValues] = useState<Record<string, SettingValue>>({})
 
   useEffect(() => {
-    fetch('/api/auth/me')
-      .then((res) => res.json())
-      .then((data) => setUser(data.user))
-
     const fetchSettings = async () => {
       try {
         const res = await fetch('/api/settings')
         const data = await res.json()
         setSettings(data.settings)
         setFormValues(
-          data.settings.reduce((acc: Record<string, any>, setting: Setting) => {
+          data.settings.reduce((acc: Record<string, SettingValue>, setting: Setting) => {
             acc[setting.key] = setting.value
             return acc
-          }, {} as Record<string, any>)
+          }, {} as Record<string, SettingValue>)
         )
       } catch (err) {
         console.error(err)
@@ -68,7 +67,7 @@ export default function OwnerSettingsPage() {
     fetchSettings()
   }, [])
 
-  const handleChange = (key: string, value: any) => {
+  const handleChange = (key: string, value: SettingValue) => {
     setFormValues((prev) => ({ ...prev, [key]: value }))
   }
 
@@ -85,13 +84,14 @@ export default function OwnerSettingsPage() {
         setEditing(false)
         const data = await res.json()
         setSettings(data.settings)
+        toast('Settings saved.')
       } else {
         const errData = await res.json()
-        alert(errData.error || 'Failed to save settings')
+        toast(errData.error || 'Failed to save settings.', 'error')
       }
     } catch (err) {
       console.error(err)
-      alert('Network error while saving settings')
+      toast('Network error while saving settings.', 'error')
     } finally {
       setSaving(false)
     }
@@ -105,7 +105,7 @@ export default function OwnerSettingsPage() {
             <input
               type="checkbox"
               id={`setting-${setting.key}`}
-              checked={formValues[setting.key] === 'true'}
+              checked={formValues[setting.key] === true || formValues[setting.key] === 'true'}
               onChange={(e) => handleChange(setting.key, e.target.checked)}
               className="h-4 w-4 text-teal focus:ring-teal"
             />
@@ -120,7 +120,7 @@ export default function OwnerSettingsPage() {
             <input
               type="number"
               id={`setting-${setting.key}`}
-              value={formValues[setting.key] || ''}
+              value={String(formValues[setting.key] ?? '')}
               onChange={(e) => handleChange(setting.key, e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-teal/20 text-sm focus:outline-none focus:ring-2 focus:ring-teal"
               min={0}
@@ -133,7 +133,7 @@ export default function OwnerSettingsPage() {
             <input
               type="text"
               id={`setting-${setting.key}`}
-              value={formValues[setting.key] || ''}
+              value={String(formValues[setting.key] ?? '')}
               onChange={(e) => handleChange(setting.key, e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-teal/20 text-sm focus:outline-none focus:ring-2 focus:ring-teal"
             />
@@ -147,7 +147,7 @@ export default function OwnerSettingsPage() {
   const getSettingDisplay = (setting: Setting) => {
     switch (setting.type) {
       case 'boolean':
-        return formValues[setting.key] === 'true' ? 'Enabled' : 'Disabled'
+        return formValues[setting.key] === true || formValues[setting.key] === 'true' ? 'Enabled' : 'Disabled'
       case 'number':
         return formValues[setting.key]
       case 'string':
@@ -159,7 +159,7 @@ export default function OwnerSettingsPage() {
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      <Navbar user={user as any} />
+      <Navbar />
 
       <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 flex-1 w-full space-y-6">
         <div className="bg-white rounded-2xl p-6 sm:p-8 shadow-soft border border-teal/10 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">

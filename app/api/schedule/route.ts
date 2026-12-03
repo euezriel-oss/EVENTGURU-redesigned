@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getSession } from '@/lib/session'
+import { getSettings } from '@/lib/settings'
+import type { Prisma } from '@prisma/client'
 
 export async function GET(request: NextRequest) {
   try {
@@ -12,8 +14,8 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url)
     const month = searchParams.get('month') // e.g. "2026-11"
 
-    const where: Record<string, any> = {
-      status: { in: ['APPROVED', 'PENDING', 'COMPLETED'] },
+    const where: Prisma.BookingWhereInput = {
+      status: { in: user.role === 'SUB_ADMIN' ? ['APPROVED', 'COMPLETED'] : ['APPROVED', 'PENDING', 'COMPLETED'] },
     }
 
     if (month) {
@@ -33,11 +35,7 @@ export async function GET(request: NextRequest) {
       orderBy: { eventDate: 'asc' },
     })
 
-    // Fetch MAX_EVENTS_PER_DAY setting
-    const maxEventsSetting = await prisma.setting.findUnique({
-      where: { key: 'MAX_EVENTS_PER_DAY' },
-    })
-    const maxEventsPerDay = maxEventsSetting ? parseInt(maxEventsSetting.value, 10) : 1
+    const { maxEventsPerDay } = await getSettings()
 
     // Group counts by date (yyyy-mm-dd)
     const eventsByDate: Record<string, number> = {}
@@ -45,8 +43,22 @@ export async function GET(request: NextRequest) {
       eventsByDate[b.eventDate] = (eventsByDate[b.eventDate] || 0) + 1
     })
 
+    const responseBookings = user.role === 'SUB_ADMIN'
+      ? bookings.map((booking) => ({
+          id: booking.id,
+          eventDate: booking.eventDate,
+          eventType: booking.eventType,
+          venue: booking.venue,
+          expectedGuestCount: booking.expectedGuestCount,
+          preferredTheme: booking.preferredTheme,
+          status: booking.status,
+          package: booking.package ? { name: booking.package.name } : null,
+          client: { firstName: booking.client.firstName, lastName: booking.client.lastName },
+        }))
+      : bookings
+
     return NextResponse.json({
-      bookings,
+      bookings: responseBookings,
       eventsByDate,
       maxEventsPerDay,
     })

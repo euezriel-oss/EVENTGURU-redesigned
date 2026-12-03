@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from 'react'
 import { KeyRound, Loader2, Mail, Plus, Send, Shield, UserRoundCheck, UserRoundX } from 'lucide-react'
+import { useFeedback } from '@/components/FeedbackProvider'
 
 interface SubAdmin { id: string; firstName: string; lastName: string; email: string; phone: string; isActive: boolean; mustChangePassword: boolean; createdAt: string }
 interface SentMessage { id: string; title: string; message: string; type: string; emailSent: boolean; isRead: boolean; openedAt: string | null; createdAt: string; receiver: { id: string; firstName: string; lastName: string; email: string } }
@@ -10,6 +11,7 @@ interface EventOption { id: string; eventDate: string; eventType: string; packag
 const TYPES = ['UPCOMING_EVENT', 'REMINDER', 'UPDATE'] as const
 
 export function SubAdminManager() {
+  const { confirm: askConfirmation } = useFeedback()
   const [tab, setTab] = useState<'team' | 'messages'>('team')
   const [subAdmins, setSubAdmins] = useState<SubAdmin[]>([])
   const [messages, setMessages] = useState<SentMessage[]>([])
@@ -40,7 +42,12 @@ export function SubAdminManager() {
     try { const response = await fetch(`/api/sub-admins/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); const data = await response.json(); if (!response.ok) throw new Error(data.error); setFeedback(body.temporaryPassword ? 'Password reset. Share it in person.' : 'Saved.'); setResetFor(''); setResetPassword(''); await load() } catch (error) { setFeedback(error instanceof Error ? error.message : 'Could not update sub-admin') } finally { setBusy(false) }
   }
   const removeAdmin = async (admin: SubAdmin) => {
-    if (!window.confirm(`Remove ${admin.firstName} ${admin.lastName}? Their notifications are deleted and access ends immediately.`)) return
+    if (!(await askConfirmation({
+      title: `Remove ${admin.firstName} ${admin.lastName}?`,
+      description: 'Their notifications are deleted and access ends immediately. This action cannot be undone.',
+      confirmLabel: 'Remove',
+      destructive: true,
+    }))) return
     setBusy(true); setFeedback('')
     try { const response = await fetch(`/api/sub-admins/${admin.id}`, { method: 'DELETE' }); if (!response.ok) throw new Error((await response.json()).error); setFeedback('Sub-admin removed.'); await load() } catch (error) { setFeedback(error instanceof Error ? error.message : 'Could not remove sub-admin') } finally { setBusy(false) }
   }

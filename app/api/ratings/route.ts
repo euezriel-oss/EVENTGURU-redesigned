@@ -15,6 +15,21 @@ export async function GET() {
       orderBy: { createdAt: 'desc' },
     })
     const average = ratings.length ? ratings.reduce((sum, rating) => sum + rating.score, 0) / ratings.length : 0
+    if (!user) {
+      return NextResponse.json({
+        ratings: ratings.map((rating) => {
+          const lastInitial = Array.from(rating.client.lastName.trim())[0]
+          return {
+            id: rating.id,
+            score: rating.score,
+            comment: rating.comment,
+            clientName: `${rating.client.firstName}${lastInitial ? ` ${lastInitial}.` : ''}`,
+            eventType: rating.booking.eventType,
+          }
+        }),
+        average,
+      })
+    }
     return NextResponse.json({ ratings, average })
   } catch (error) {
     return serverError(error, 'Failed to load ratings')

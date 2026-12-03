@@ -1,9 +1,11 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Navbar } from '@/components/Navbar'
 import { Footer } from '@/components/Footer'
+import { useFeedback } from '@/components/FeedbackProvider'
+import { Dialog } from '@/components/Dialog'
 import {
   CreditCard,
   CheckCircle2,
@@ -49,6 +51,7 @@ interface PaymentItem {
 }
 
 export default function OwnerPaymentsPage() {
+  const { toast } = useFeedback()
   const [payments, setPayments] = useState<PaymentItem[]>([])
   const [loading, setLoading] = useState(true)
   const [filterStatus, setFilterStatus] = useState<string>('PENDING_CONFIRMATION')
@@ -60,7 +63,7 @@ export default function OwnerPaymentsPage() {
   const [selectedPaymentId, setSelectedPaymentId] = useState<string | null>(null)
   const [rejectReason, setRejectReason] = useState('')
 
-  const fetchPayments = async () => {
+  const fetchPayments = useCallback(async () => {
     try {
       const res = await fetch(`/api/payments?status=${filterStatus}`)
       const data = await res.json()
@@ -70,24 +73,25 @@ export default function OwnerPaymentsPage() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [filterStatus])
 
   useEffect(() => {
     fetchPayments()
-  }, [filterStatus])
+  }, [fetchPayments])
 
   const handleConfirm = async (id: string) => {
     setActionLoading(id)
     try {
       const res = await fetch(`/api/payments/${id}/confirm`, { method: 'POST' })
       if (res.ok) {
+        toast('Payment confirmed.')
         await fetchPayments()
       } else {
-        const errData = await res.json()
-        alert(errData.error || 'Failed to confirm payment.')
+        const data: { error?: string } | null = await res.json().catch(() => null)
+        toast(data?.error || 'Failed to confirm payment.', 'error')
       }
     } catch {
-      alert('Error confirming payment.')
+      toast('Error confirming payment.', 'error')
     } finally {
       setActionLoading(null)
     }
@@ -101,7 +105,7 @@ export default function OwnerPaymentsPage() {
 
   const handleConfirmReject = async () => {
     if (!selectedPaymentId || !rejectReason.trim()) {
-      alert('Please enter a rejection reason.')
+      toast('Please enter a rejection reason.', 'error')
       return
     }
     setActionLoading(selectedPaymentId)
@@ -113,12 +117,14 @@ export default function OwnerPaymentsPage() {
       })
       if (res.ok) {
         setRejectModalOpen(false)
+        toast('Payment rejected.')
         await fetchPayments()
       } else {
-        alert('Failed to reject payment.')
+        const data: { error?: string } | null = await res.json().catch(() => null)
+        toast(data?.error || 'Failed to reject payment.', 'error')
       }
     } catch {
-      alert('Error rejecting payment.')
+      toast('Error rejecting payment.', 'error')
     } finally {
       setActionLoading(null)
     }
@@ -138,7 +144,7 @@ export default function OwnerPaymentsPage() {
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      <Navbar user={{ email: 'e.eventguru@gmail.com', role: 'MASTER_ADMIN', firstName: 'Edson', lastName: 'Azuelo' }} />
+      <Navbar />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 flex-1 w-full space-y-6">
         {/* Header */}
@@ -328,59 +334,43 @@ export default function OwnerPaymentsPage() {
         )}
       </main>
 
-      {/* Reject Modal */}
-      {rejectModalOpen && (
-        <div className="fixed inset-0 z-50 bg-charcoal/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95">
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-              <h3 className="font-serif text-xl font-bold text-charcoal">
-                Decline Payment Receipt
-              </h3>
-              <button
-                onClick={() => setRejectModalOpen(false)}
-                className="text-charcoal/40 hover:text-charcoal"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <p className="text-xs text-text-secondary leading-relaxed">
-              Please specify why this payment receipt is being declined. The client will receive this reason in their notifications.
-            </p>
-
-            <div>
-              <label className="block text-xs font-semibold text-charcoal mb-1">
-                Reason for Rejection *
-              </label>
-              <textarea
-                value={rejectReason}
-                onChange={(e) => setRejectReason(e.target.value)}
-                placeholder="e.g. Reference number not found in bank statement, incorrect amount, etc."
-                rows={4}
-                className="w-full p-3 rounded-xl border border-teal/20 text-xs focus:outline-none focus:ring-2 focus:ring-teal"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setRejectModalOpen(false)}
-                className="px-4 py-2 rounded-xl border border-gray-200 text-xs font-semibold text-charcoal hover:bg-gray-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmReject}
-                disabled={!rejectReason.trim()}
-                className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold disabled:opacity-50 shadow-soft"
-              >
-                Confirm Decline
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Dialog
+        open={rejectModalOpen}
+        onClose={() => setRejectModalOpen(false)}
+        title="Decline Payment Receipt"
+        description="Please specify why this payment receipt is being declined. The client will receive this reason in their notifications."
+        footer={(
+          <>
+            <button
+              type="button"
+              onClick={() => setRejectModalOpen(false)}
+              className="min-h-11 rounded-xl border border-gray-200 px-4 py-2 text-xs font-semibold text-charcoal hover:bg-gray-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirmReject}
+              disabled={!rejectReason.trim()}
+              className="min-h-11 rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white shadow-soft hover:bg-red-700 disabled:opacity-50"
+            >
+              Confirm Decline
+            </button>
+          </>
+        )}
+      >
+        <label htmlFor="payment-rejection-reason" className="mb-1 block text-xs font-semibold text-charcoal">
+          Reason for Rejection *
+        </label>
+        <textarea
+          id="payment-rejection-reason"
+          value={rejectReason}
+          onChange={(e) => setRejectReason(e.target.value)}
+          placeholder="e.g. Reference number not found in bank statement, incorrect amount, etc."
+          rows={4}
+          className="w-full rounded-xl border border-teal/20 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-teal"
+        />
+      </Dialog>
 
       <Footer />
     </div>

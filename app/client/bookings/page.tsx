@@ -23,13 +23,7 @@ interface Booking {
 export default function ClientBookingsListPage() {
   const [bookings, setBookings] = useState<Booking[]>([])
   const [loading, setLoading] = useState(true)
-  const [user, setUser] = useState<{ firstName: string; email: string; role: 'MASTER_ADMIN' | 'CLIENT'; lastName: string } | null>(null)
-
   useEffect(() => {
-    fetch('/api/auth/me')
-      .then((res) => res.json())
-      .then((data) => setUser(data.user))
-
     fetch('/api/bookings')
       .then((res) => res.json())
       .then((data) => setBookings(data.bookings || []))
@@ -53,7 +47,7 @@ export default function ClientBookingsListPage() {
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      <Navbar user={user as any} />
+      <Navbar />
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 flex-1 w-full space-y-6">
         <div className="bg-white rounded-2xl p-6 sm:p-8 shadow-soft border border-teal/10 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -122,9 +116,9 @@ export default function ClientBookingsListPage() {
 
                   <div className="text-left sm:text-right flex-shrink-0">
                     <p className="font-serif text-lg font-bold text-teal">
-                      {b.totalPrice ? `₱${b.totalPrice.toLocaleString()}` : 'Price Pending'}
+                      {b.totalPrice === null ? 'Price Pending' : `₱${b.totalPrice.toLocaleString()}`}
                     </p>
-                    {b.totalPrice && (
+                    {b.totalPrice !== null && (
                       <div className="text-[11px] text-text-secondary space-x-2">
                         <span className="text-emerald-700 font-medium">Paid: ₱{b.amountPaid.toLocaleString()}</span>
                         <span>Bal: ₱{(b.remainingBalance || 0).toLocaleString()}</span>

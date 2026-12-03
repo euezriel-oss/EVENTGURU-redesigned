@@ -8,14 +8,19 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:visual": "node scripts/visual-check.mjs",
     "postinstall": "prisma generate",
     "seed": "tsx prisma/seed.ts",
+    "prepare-images": "tsx scripts/prepare-images.ts",
+    "apply-photos": "tsx scripts/apply-photos.ts",
+    "migrate-uploads": "tsx scripts/migrate-uploads.ts",
     "migrate": "npx prisma migrate dev",
     "migrate:deploy": "npx prisma migrate deploy",
     "db:reset": "npx prisma migrate reset --force"
   },
   "dependencies": {
-    "@hookform/resolvers": "^3.9.1",
     "@prisma/client": "^6.8.2",
     "autoprefixer": "^10.4.19",
     "bcryptjs": "^2.4.3",
@@ -28,19 +33,22 @@
     "prisma": "^6.8.2",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-hook-form": "^7.53.1",
     "tailwind-merge": "^3.7.0",
     "tailwindcss": "^3.4.10",
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.1",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^22.5.5",
     "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "tailwindcss": "^3.4.10",
+    "eslint": "^8.57.1",
+    "eslint-config-next": "^15.5.29",
     "tsx": "^4.19.1",
-    "typescript": "^5.5.4"
+    "typescript": "^5.5.4",
+    "vitest": "^3.2.7"
   }
 }

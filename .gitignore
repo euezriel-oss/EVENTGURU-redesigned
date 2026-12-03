@@ -37,7 +37,19 @@ next-env.d.ts
 *.db
 *.db-journal
 *.db.backup.*
+dev.db.backup*
+/prisma/*.db
+
+# visual + design artifacts
+/screenshots
+/.impeccable/mocks
+/.eventguru-landing-visual-uploads
 
 # uploads
 /public/uploads
 /private-uploads
+/.eventguru-test-uploads
+/.eventguru-visual-uploads
+
+.claude/
+.impeccable/

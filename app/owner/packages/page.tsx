@@ -4,7 +4,9 @@ import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Navbar } from '@/components/Navbar'
 import { Footer } from '@/components/Footer'
-import { Shield, Plus, Edit, Trash2, Check, X, Sparkles, AlertCircle, Loader } from 'lucide-react'
+import { useFeedback } from '@/components/FeedbackProvider'
+import { Dialog } from '@/components/Dialog'
+import { Shield, Plus, Edit, Trash2, Check, Sparkles, AlertCircle, Loader } from 'lucide-react'
 
 interface PackageItem {
   id: string
@@ -17,17 +19,9 @@ interface PackageItem {
   isActive: boolean
 }
 
-interface User {
-  email: string
-  role: 'MASTER_ADMIN' | 'CLIENT'
-  firstName: string
-  lastName: string
-  mustChangePassword?: boolean
-}
-
 export default function OwnerPackagesPage() {
+  const { toast, confirm: askConfirmation } = useFeedback()
   const [packages, setPackages] = useState<PackageItem[]>([])
-  const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
   const [modalOpen, setModalOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -54,18 +48,6 @@ export default function OwnerPackagesPage() {
   }
 
   useEffect(() => {
-    // Fetch user session
-    fetch('/api/auth/me')
-      .then((res) => res.json())
-      .then((data) => {
-        if (!data.user || data.user.role !== 'MASTER_ADMIN') {
-          window.location.href = '/login'
-          return
-        }
-        setUser(data.user)
-      })
-      .catch(() => window.location.href = '/login')
-
     fetchPackages()
   }, [])
 
@@ -133,32 +115,41 @@ export default function OwnerPackagesPage() {
 
       if (res.ok) {
         setModalOpen(false)
+        toast(editingId ? 'Package updated.' : 'Package created.')
         await fetchPackages()
       } else {
-        alert('Failed to save package.')
+        const data: { error?: string } | null = await res.json().catch(() => null)
+        toast(data?.error || 'Failed to save package.', 'error')
       }
-    } catch (err) {
-      alert('Error saving package.')
+    } catch {
+      toast('Error saving package.', 'error')
     } finally {
       setSubmitting(false)
     }
   }
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to deactivate this package?')) return
+    if (!(await askConfirmation({
+      title: 'Deactivate this package?',
+      description: 'It will no longer appear in the public package list.',
+      confirmLabel: 'Deactivate',
+      destructive: true,
+    }))) return
     try {
       const res = await fetch(`/api/packages/${id}`, { method: 'DELETE' })
       if (res.ok) {
+        toast('Package deactivated.')
         await fetchPackages()
       } else {
-        alert('Failed to deactivate package.')
+        const data: { error?: string } | null = await res.json().catch(() => null)
+        toast(data?.error || 'Failed to deactivate package.', 'error')
       }
     } catch {
-      alert('Error deleting package.')
+      toast('Error deleting package.', 'error')
     }
   }
 
-  if (loading || !user) {
+  if (loading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="animate-pulse text-center">
@@ -171,7 +162,7 @@ export default function OwnerPackagesPage() {
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      <Navbar user={user} />
+      <Navbar />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 flex-1 w-full space-y-6">
         <div className="bg-white rounded-2xl p-6 sm:p-8 shadow-soft border border-teal/10 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -276,24 +267,18 @@ export default function OwnerPackagesPage() {
         )}
       </main>
 
-      {/* Package Modal */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-charcoal/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-xl w-full p-6 sm:p-8 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-4 border-b border-gray-100">
-              <h3 className="font-serif text-2xl font-bold text-charcoal">
-                {editingId ? 'Edit Event Package' : 'Create New Event Package'}
-              </h3>
-              <button onClick={() => setModalOpen(false)} className="text-charcoal/40 hover:text-charcoal">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSave} className="space-y-4">
+      <Dialog
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editingId ? 'Edit Event Package' : 'Create New Event Package'}
+        wide
+      >
+        <form onSubmit={handleSave} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-charcoal mb-1">Package Name *</label>
+                  <label htmlFor="package-name" className="block text-xs font-semibold text-charcoal mb-1">Package Name *</label>
                   <input
+                    id="package-name"
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
@@ -304,8 +289,9 @@ export default function OwnerPackagesPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-charcoal mb-1">Event Type *</label>
+                  <label htmlFor="package-event-type" className="block text-xs font-semibold text-charcoal mb-1">Event Type *</label>
                   <select
+                    id="package-event-type"
                     value={eventType}
                     onChange={(e) => setEventType(e.target.value)}
                     className="w-full px-4 py-2.5 rounded-xl border border-teal/20 text-sm focus:outline-none focus:ring-2 focus:ring-teal bg-white"
@@ -317,8 +303,9 @@ export default function OwnerPackagesPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-charcoal mb-1">Base Price (PHP) [Leave blank for placeholder]</label>
+                  <label htmlFor="package-base-price" className="block text-xs font-semibold text-charcoal mb-1">Base Price (PHP) [Leave blank for placeholder]</label>
                   <input
+                    id="package-base-price"
                     type="number"
                     value={basePrice}
                     onChange={(e) => setBasePrice(e.target.value)}
@@ -328,8 +315,9 @@ export default function OwnerPackagesPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-charcoal mb-1">Base Guest Count *</label>
+                  <label htmlFor="package-base-guest-count" className="block text-xs font-semibold text-charcoal mb-1">Base Guest Count *</label>
                   <input
+                    id="package-base-guest-count"
                     type="number"
                     value={baseGuestCount}
                     onChange={(e) => setBaseGuestCount(e.target.value)}
@@ -340,10 +328,11 @@ export default function OwnerPackagesPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-charcoal mb-1">
+                <label htmlFor="package-inclusions" className="block text-xs font-semibold text-charcoal mb-1">
                   Inclusions (One per line) *
                 </label>
                 <textarea
+                  id="package-inclusions"
                   value={inclusionsText}
                   onChange={(e) => setInclusionsText(e.target.value)}
                   rows={6}
@@ -383,10 +372,8 @@ export default function OwnerPackagesPage() {
                   <span>{editingId ? 'Save Changes' : 'Create Package'}</span>
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+        </form>
+      </Dialog>
 
       <Footer />
     </div>

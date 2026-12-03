@@ -13,6 +13,7 @@ export async function GET() {
       { key: 'DOWN_PAYMENT_PERCENTAGE', value: String(values.downPaymentPercentage), displayName: 'Default down payment %', description: 'Used unless a custom amount is set for a booking', type: 'number' },
       { key: 'CANCELLATION_FEE', value: String(values.cancellationFee), displayName: 'Cancellation compensation (PHP)', description: 'Shown in the agreement and charged only after an approved booking is cancelled', type: 'number' },
       { key: 'SHOW_PACKAGE_PRICES', value: String(values.showPackagePrices), displayName: 'Show package prices', description: 'Off hides package and add-on prices from public pages', type: 'boolean' },
+      { key: 'SHOW_PACKAGE_FLYERS', value: String(values.showPackageFlyers), displayName: 'Show package flyers (they contain prices)', description: 'Off hides package flyers from public pages; owner (MASTER_ADMIN) can always view them', type: 'boolean' },
     ]
     return NextResponse.json({
       settings,
@@ -44,6 +45,8 @@ export async function PATCH(request: Request) {
         if (!Number.isFinite(amount) || amount < 0) return jsonError('Cancellation compensation cannot be negative', 400)
         await setSetting(key, amount)
       } else if (key === 'SHOW_PACKAGE_PRICES') {
+        await setSetting(key, Boolean(value))
+      } else if (key === 'SHOW_PACKAGE_FLYERS') {
         await setSetting(key, Boolean(value))
       } else if (key === 'AGREEMENT_VERSION') {
         await setSetting(key, String(value).trim())

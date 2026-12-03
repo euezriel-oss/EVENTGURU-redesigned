@@ -4,6 +4,7 @@ import { getSession, requireMasterAdmin } from '@/lib/session'
 import { jsonError, serverError } from '@/lib/api'
 import { getDateBlock } from '@/lib/bookings'
 import { getSettings } from '@/lib/settings'
+import { moneyExceeds, roundMoney, subtractMoney } from '@/lib/money'
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -36,7 +37,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return NextResponse.json({
         booking: {
           id: booking.id,
-          type: booking.type,
           eventType: booking.eventType,
           eventDate: booking.eventDate,
           venue: booking.venue,
@@ -102,17 +102,21 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     track('notes', 'Notes', body.notes === undefined ? undefined : String(body.notes || '') || null)
 
     if (body.totalPrice !== undefined) {
-      const total = body.totalPrice === null || body.totalPrice === '' ? null : Number(body.totalPrice)
-      if (total !== null && (!Number.isFinite(total) || total < 0 || total < existing.amountPaid)) {
+      const total = body.totalPrice === null || body.totalPrice === ''
+        ? null
+        : roundMoney(Number(body.totalPrice))
+      if (total !== null && (!Number.isFinite(total) || total < 0 || moneyExceeds(existing.amountPaid, total))) {
         return jsonError('Agreed total must be valid and cannot be less than confirmed payments', 400)
       }
       track('totalPrice', 'Agreed total', total)
-      updates.remainingBalance = total === null ? null : total - existing.amountPaid
+      updates.remainingBalance = total === null ? null : subtractMoney(total, existing.amountPaid)
     }
     if (body.downPaymentAmount !== undefined) {
-      const amount = body.downPaymentAmount === null || body.downPaymentAmount === '' ? null : Number(body.downPaymentAmount)
+      const amount = body.downPaymentAmount === null || body.downPaymentAmount === ''
+        ? null
+        : roundMoney(Number(body.downPaymentAmount))
       const total = updates.totalPrice === undefined ? existing.totalPrice : updates.totalPrice
-      if (amount !== null && (!Number.isFinite(amount) || amount < 0 || (typeof total === 'number' && amount > total))) {
+      if (amount !== null && (!Number.isFinite(amount) || amount < 0 || (typeof total === 'number' && moneyExceeds(amount, total)))) {
         return jsonError('Invalid custom down payment amount', 400)
       }
       track('downPaymentAmount', 'Down payment amount', amount)
